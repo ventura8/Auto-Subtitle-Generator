@@ -6,6 +6,12 @@ from types import SimpleNamespace
 _UNSET = object()
 
 
+def run_tool(context, tool):
+    """Run ``tool(output)`` inside a ``tool_output`` context as one call, so a test asserts on a single raise."""
+    with context as output:
+        tool(output)
+
+
 class FakeToolOutput:
     """Yields a fixed ``target`` and records the exception (or ``None``) the block ended with."""
 

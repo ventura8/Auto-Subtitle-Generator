@@ -6,6 +6,7 @@ from unittest.mock import patch
 from modules import safe_io, utils
 from modules.models import Segment
 from modules.subtitles.srt_io import save_srt
+from tests.tool_output_fake import run_tool
 
 
 def _reserve_closed(final_path, scratch_dir=None):
@@ -14,6 +15,10 @@ def _reserve_closed(final_path, scratch_dir=None):
     os.close(reservation.fd)
     reservation.fd = None
     return reservation
+
+
+def _fail_tool(_output):
+    raise RuntimeError("ffmpeg failed")
 
 
 class TestSafeIO(unittest.TestCase):
@@ -302,21 +307,24 @@ class TestSafeIO(unittest.TestCase):
         # held descriptor, so the victim is never opened, and promotion refuses.
         self._skip_without_fd_output()
         final = os.path.join(self.folder, "movie_temp.wav")
+
+        def swap_then_write(output):
+            os.remove(output.reservation.path)
+            self._symlink_or_skip(self.victim, output.reservation.path)
+            with open(output.target, "wb") as fh:
+                fh.write(b"overwritten")
+
+        context = safe_io.tool_output(final, scratch_dir=self.folder)
         with self.assertRaises(safe_io.SymlinkRefusedError):
-            with safe_io.tool_output(final, scratch_dir=self.folder) as output:
-                os.remove(output.reservation.path)
-                self._symlink_or_skip(self.victim, output.reservation.path)
-                with open(output.target, "wb") as fh:
-                    fh.write(b"overwritten")
+            run_tool(context, swap_then_write)
         self._assert_victim_untouched()
         self.assertFalse(os.path.lexists(final))
 
     def test_tool_output_discards_scratch_when_the_tool_fails(self):
         self._skip_without_fd_output()
-        final = os.path.join(self.folder, "movie_multilang.mp4")
+        context = safe_io.tool_output(os.path.join(self.folder, "movie_multilang.mp4"), scratch_dir=self.folder)
         with self.assertRaises(RuntimeError):
-            with safe_io.tool_output(final, scratch_dir=self.folder):
-                raise RuntimeError("ffmpeg failed")
+            run_tool(context, _fail_tool)
         self.assertEqual(self._folder_entries(), [])
 
     def test_tool_output_private_dir_is_outside_the_input_tree(self):
@@ -334,21 +342,27 @@ class TestSafeIO(unittest.TestCase):
         self.assertEqual(self._folder_entries(), ["movie_multilang.mp4"])
 
     def test_tool_output_private_dir_is_removed_when_the_tool_fails(self):
-        final = os.path.join(self.folder, "movie_multilang.mp4")
-        with patch("modules.safe_io.FD_OUTPUT_SUPPORTED", False), self.assertRaises(RuntimeError):
-            with safe_io.tool_output(final, scratch_dir=self.folder) as output:
-                private_dir = output.private_dir
-                with open(output.target, "wb") as fh:
-                    fh.write(b"partial")
-                raise RuntimeError("ffmpeg failed")
-        self.assertFalse(os.path.exists(private_dir))
+        private_dirs = []
+
+        def write_then_fail(output):
+            private_dirs.append(output.private_dir)
+            with open(output.target, "wb") as fh:
+                fh.write(b"partial")
+            _fail_tool(output)
+
+        with patch("modules.safe_io.FD_OUTPUT_SUPPORTED", False):
+            context = safe_io.tool_output(os.path.join(self.folder, "movie_multilang.mp4"), scratch_dir=self.folder)
+        with self.assertRaises(RuntimeError):
+            run_tool(context, write_then_fail)
+        self.assertEqual(len(private_dirs), 1)
+        self.assertFalse(os.path.exists(private_dirs[0]))
         self.assertEqual(self._folder_entries(), [])
 
     def test_tool_output_refuses_symlinked_destination_up_front(self):
         link = self._plant_symlink("movie_temp.wav")
+        # Refused when the output is requested, before any tool could be started.
         with self.assertRaises(safe_io.SymlinkRefusedError):
-            with safe_io.tool_output(link, scratch_dir=self.folder):
-                self.fail("the tool must not run")
+            safe_io.tool_output(link, scratch_dir=self.folder)
         self._assert_victim_untouched()
 
     # --- cleanup_temp_files --------------------------------------------------

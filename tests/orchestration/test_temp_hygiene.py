@@ -12,6 +12,7 @@ from modules.media import ffmpeg_utils
 from modules.models import Segment
 from modules.pipeline import isolated_translator, translation
 from modules.subtitles import srt_io
+from tests.tool_output_fake import run_tool
 
 
 class _WorkDirCase(unittest.TestCase):
@@ -582,11 +583,17 @@ class TestSafeIoScratchDir(_WorkDirCase):
 
     def test_tool_output_scratch_dir_discard(self):
         workdir.ensure_work_dir(self.folder, "movie")
+        scratch_paths = []
+
+        def record_then_fail(output):
+            if output.reservation is not None:
+                scratch_paths.append(output.reservation.path)
+            raise RuntimeError("mux failed")
+
+        context = safe_io.tool_output(os.path.join(self.folder, "movie_multilang.mp4"), scratch_dir=self.work_dir)
         with self.assertRaises(RuntimeError):
-            with safe_io.tool_output(os.path.join(self.folder, "movie_multilang.mp4"), scratch_dir=self.work_dir) as output:
-                if output.reservation is not None:
-                    self.assertTrue(output.reservation.path.startswith(self.work_dir))
-                raise RuntimeError("mux failed")
+            run_tool(context, record_then_fail)
+        self.assertTrue(all(path.startswith(self.work_dir) for path in scratch_paths))
         self.assertEqual(os.listdir(self.work_dir), [])
 
     def test_srt_writers_forward_scratch_dir(self):
