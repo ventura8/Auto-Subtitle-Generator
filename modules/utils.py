@@ -12,7 +12,15 @@ import os
 import time
 
 # Re-export FFmpeg utilities
-from .media.ffmpeg_utils import FFMPEG_CMD, FFPROBE_CMD, extract_clean_audio, get_audio_duration, get_ffmpeg_paths, run_ffmpeg_progress
+from .media.ffmpeg_utils import (
+    FFMPEG_CMD,
+    FFPROBE_CMD,
+    extract_clean_audio,
+    ffmpeg_output,
+    get_audio_duration,
+    get_ffmpeg_paths,
+    run_ffmpeg_progress,
+)
 
 # Re-export file utilities
 from .media.file_utils import collect_video_files, resolve_input_path
@@ -138,6 +146,7 @@ __all__ = [
     "get_audio_duration",
     "extract_clean_audio",
     "run_ffmpeg_progress",
+    "ffmpeg_output",
     # SRT I/O
     "save_srt",
     "save_translated_srt",

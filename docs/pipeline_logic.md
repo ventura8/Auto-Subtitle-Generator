@@ -162,12 +162,12 @@ graph TD
 - **Role**: Every file the pipeline writes (source and translated SRTs,
   `*.common_input.json`, `*.manifest.json`, `*.pivot_pivoted.json`,
   `*.source_lang.txt`, `*_temp.wav`, and the final `_multilang` container) is
-  produced through `atomic_text_writer` or the `reserve_temp_path` /
-  `promote_temp_path` pair. Both accept `scratch_dir=` so the scratch entry is
-  created inside the work directory even when the destination is beside the
-  video. `atomic_binary_writer` and `copy_file_into` land a finished file
-  produced in the private audio stage (another filesystem, so no rename) in
-  the work directory the same way.
+  produced through `atomic_text_writer` or, for FFmpeg, `tool_output`
+  (wrapped by `ffmpeg_utils.ffmpeg_output`). Both accept `scratch_dir=` so
+  the scratch entry is created inside the work directory even when the
+  destination is beside the video. `atomic_binary_writer` and
+  `copy_file_into` land a finished file produced in the private audio stage
+  (another filesystem, so no rename) in the work directory the same way.
 - **Threat model**: The input directory is untrusted. A planted symlink with a
   predictable sidecar name would otherwise be followed by `open(..., "w")` or
   FFmpeg `-y` and overwrite whatever it points at.
@@ -175,8 +175,13 @@ graph TD
   directory beside the destination, an exclusively created file inside it
   (`O_CREAT | O_EXCL | O_NOFOLLOW`, umask applied at creation), and the
   recorded device/inode identities of both. Text is written through the
-  creation descriptor and never reopened by pathname; FFmpeg is pointed at
-  the reserved file. Promotion re-verifies both identities and, on POSIX,
+  creation descriptor and never reopened by pathname. FFmpeg never gets a
+  pathname under the input tree either: on POSIX it writes through
+  `-f <muxer> /dev/fd/N` for the still-held exclusive descriptor, so a
+  scratch entry swapped for a link mid-encode is never followed (the link is
+  then refused at promotion); on Windows it writes into a private
+  `tempfile.mkdtemp()` directory and the finished file is copied in through
+  `copy_file_into`. Promotion re-verifies both identities and, on POSIX,
   renames through the held directory descriptor (`renameat`), so a renamed
   or replaced scratch directory cannot redirect it; a symlink destination or
   a replaced scratch entry raises `SymlinkRefusedError`. Discard is bound the
@@ -276,13 +281,13 @@ graph TD
   30 m 05 s).
 - **Per chunk**: cut the window with 2 s of context on each side into the
   separator's directory in the private audio stage. `write_audio_window`
-  never points FFmpeg `-y` at the predictable `chunk_NNN.wav` name: it
-  reserves a private scratch file,
-  writes there, then promotes (refusing a planted symlink). The separator
+  never points FFmpeg `-y` at a pathname under the input tree: it writes
+  through `ffmpeg_output` (held scratch descriptor or private temp file),
+  then promotes (refusing a planted symlink). The separator
   runs on the promoted chunk, then the context is trimmed and downmixed to
   16 kHz mono float onto a staged `<base>_sepchunk_NNN.wav` the same way
   (callers pass the final path; they must not nest a second
-  `reserve_temp_path`), which is copied into the work directory for resume.
+  `ffmpeg_output`), which is copied into the work directory for resume.
   Peak RAM for a 30-minute chunk is around 3 GB.
 - **Join**: the concat manifest lists every chunk stem as an absolute path,
   because FFmpeg resolves relative entries against the manifest's own

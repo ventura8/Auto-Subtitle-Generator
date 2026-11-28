@@ -5,6 +5,12 @@ to user-supplied videos. That directory is untrusted: a planted symlink with a
 predictable sidecar name would otherwise be followed by ``open(..., "w")`` or
 FFmpeg ``-y`` and overwrite whatever the link points at.
 
+External writers never get a pathname under the input tree: ``tool_output``
+hands FFmpeg ``/dev/fd/N`` for the held exclusive descriptor (POSIX) or a file
+in a private ``tempfile.mkdtemp()`` directory whose result is copied in
+(Windows). A scratch entry in the listable work directory that is swapped for
+a link after its creation therefore cannot redirect the write.
+
 Every write is reserved as a ``ScratchReservation``: a private ``0700``
 directory (inside the per-video work directory when ``scratch_dir`` is given,
 otherwise beside the destination), an exclusively created file inside it, and
@@ -23,6 +29,7 @@ import os
 import secrets
 import shutil
 import stat
+import tempfile
 from dataclasses import dataclass
 
 SCRATCH_PREFIX = ".asg-tmp-"
@@ -32,6 +39,9 @@ COPY_CHUNK_BYTES = 8 * 1024 * 1024
 _CREATE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
 _DIR_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 DIR_FD_SUPPORTED = {os.open, os.stat, os.unlink, os.rename} <= os.supports_dir_fd
+# A child can reopen an inherited descriptor as /dev/fd/N (Linux, macOS, BSD), never on Windows.
+FD_OUTPUT_SUPPORTED = os.name == "posix" and DIR_FD_SUPPORTED and os.path.isdir("/dev/fd")
+_PRIVATE_OUTPUT_PREFIX = "asg-out-"
 
 
 class SymlinkRefusedError(OSError):
@@ -66,19 +76,68 @@ def scratch_tag(name):
     return f"{name[:_TAG_STEM_LENGTH]}-{digest}"
 
 
-def reserve_temp_path(final_path, scratch_dir=None):
-    """Reserve a private scratch file for a pathname-based writer (FFmpeg).
+@dataclass
+class ToolOutput:
+    """Where an external writer (FFmpeg) must write, and the descriptors it inherits.
 
-    The scratch entry is created inside ``scratch_dir`` when given (the
-    per-video work directory), otherwise beside ``final_path``. The extension
-    of ``final_path`` is preserved so tools that pick a format from the suffix
-    keep working. Pass ``reservation.path`` to the tool, then finish with
-    ``promote_temp_path`` or ``discard_temp_path``.
+    ``target`` is either ``/dev/fd/N`` for the still-held exclusive descriptor
+    of a scratch entry (POSIX) or a file inside a private directory under the
+    user's temp folder, outside the untrusted input tree. It is never a
+    pathname inside the listable work directory, so a scratch entry swapped
+    for a link cannot redirect the write.
     """
+
+    target: str
+    pass_fds: tuple
+    reservation: ScratchReservation | None = None
+    private_dir: str | None = None
+
+
+def tool_output(final_path, scratch_dir=None, bind_descriptor=True):
+    """Return a context manager yielding a ``ToolOutput`` for an external writer; it lands the result on ``final_path``.
+
+    On POSIX with ``bind_descriptor`` the tool writes through ``/dev/fd/N`` of
+    the exclusively created scratch file, which stays open for the whole run
+    (the caller must name the output format, since ``/dev/fd/N`` carries no
+    extension), and the file is promoted with a bound rename. Otherwise the
+    tool writes into a private ``tempfile.mkdtemp()`` directory and the
+    finished file is copied onto ``final_path`` through the creation
+    descriptor of a reserved scratch entry. On any exception nothing is
+    promoted and every scratch entry is removed.
+    """
+    reject_symlink(final_path)
+    if bind_descriptor and FD_OUTPUT_SUPPORTED:
+        return _descriptor_output(final_path, scratch_dir)
+    return _private_output(final_path, scratch_dir)
+
+
+@contextlib.contextmanager
+def _descriptor_output(final_path, scratch_dir):
+    """Hand the tool the held exclusive descriptor and promote the scratch file on success."""
     reservation = _reserve(final_path, scratch_dir)
-    os.close(reservation.fd)
-    reservation.fd = None
-    return reservation
+    promoted = False
+    try:
+        yield ToolOutput(f"/dev/fd/{reservation.fd}", (reservation.fd,), reservation=reservation)
+        promote_temp_path(reservation, final_path)
+        promoted = True
+    finally:
+        if not promoted:
+            discard_temp_path(reservation)
+
+
+@contextlib.contextmanager
+def _private_output(final_path, scratch_dir):
+    """Let the tool write in a private temp directory, then copy the result in atomically."""
+    private_dir = tempfile.mkdtemp(prefix=_PRIVATE_OUTPUT_PREFIX)
+    target = os.path.join(private_dir, f"output{os.path.splitext(final_path)[1] or '.tmp'}")
+    try:
+        yield ToolOutput(target, (), private_dir=private_dir)
+        copy_file_into(target, final_path, scratch_dir)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(target)
+        with contextlib.suppress(OSError):
+            os.rmdir(private_dir)
 
 
 def promote_temp_path(reservation, final_path):

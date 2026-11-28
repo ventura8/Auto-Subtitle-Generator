@@ -8,6 +8,14 @@ from modules.models import Segment
 from modules.subtitles.srt_io import save_srt
 
 
+def _reserve_closed(final_path, scratch_dir=None):
+    """Reserve a scratch entry and close its descriptor, as a pathname writer would see it."""
+    reservation = safe_io._reserve(final_path, scratch_dir)
+    os.close(reservation.fd)
+    reservation.fd = None
+    return reservation
+
+
 class TestSafeIO(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -140,9 +148,9 @@ class TestSafeIO(unittest.TestCase):
 
     # --- reserve / promote / discard ----------------------------------------
 
-    def test_reserve_temp_path_uses_private_scratch_dir(self):
+    def test_reserve_uses_private_scratch_dir(self):
         final = os.path.join(self.folder, "movie_temp.wav")
-        reservation = safe_io.reserve_temp_path(final)
+        reservation = _reserve_closed(final)
         self.assertEqual(os.fspath(reservation), reservation.path)
         self.assertEqual(os.path.dirname(reservation.dir_path), self.folder)
         self.assertTrue(os.path.basename(reservation.dir_path).startswith(f"{safe_io.SCRATCH_PREFIX}movie_temp-"))
@@ -158,14 +166,14 @@ class TestSafeIO(unittest.TestCase):
         long_b = "x" * 239 + "y"
         self.assertNotEqual(safe_io.scratch_tag(long_a), safe_io.scratch_tag(long_b))
         self.assertLess(len(safe_io.scratch_tag(long_a)), 40)
-        reservation = safe_io.reserve_temp_path(os.path.join(self.folder, f"{long_a}.wav"))
+        reservation = _reserve_closed(os.path.join(self.folder, f"{long_a}.wav"))
         self.assertTrue(os.path.exists(reservation.path))
         safe_io.discard_temp_path(reservation)
         self.assertEqual(self._folder_entries(), [])
 
     def test_promote_temp_path_refuses_symlink(self):
         link = self._plant_symlink("movie_temp.wav")
-        reservation = safe_io.reserve_temp_path(link)
+        reservation = _reserve_closed(link)
         with self.assertRaises(safe_io.SymlinkRefusedError):
             safe_io.promote_temp_path(reservation, link)
         self._assert_victim_untouched()
@@ -179,7 +187,7 @@ class TestSafeIO(unittest.TestCase):
         # Attacker renames the 0700 directory away and recreates a plain
         # directory + regular file with the same names (no symlink involved).
         final = os.path.join(self.folder, "movie_temp.wav")
-        reservation = safe_io.reserve_temp_path(final)
+        reservation = _reserve_closed(final)
         moved = reservation.dir_path + ".moved"
         os.rename(reservation.dir_path, moved)
         os.mkdir(reservation.dir_path)
@@ -196,7 +204,7 @@ class TestSafeIO(unittest.TestCase):
 
     def test_discard_temp_path_never_deletes_replaced_directory(self):
         final = os.path.join(self.folder, "movie_temp.wav")
-        reservation = safe_io.reserve_temp_path(final)
+        reservation = _reserve_closed(final)
         moved = reservation.dir_path + ".moved"
         os.rename(reservation.dir_path, moved)
         os.mkdir(reservation.dir_path)
@@ -213,7 +221,7 @@ class TestSafeIO(unittest.TestCase):
 
     def test_promote_temp_path_moves_and_cleans_scratch_dir(self):
         final = os.path.join(self.folder, "movie_multilang.mp4")
-        reservation = safe_io.reserve_temp_path(final)
+        reservation = _reserve_closed(final)
         with open(reservation.path, "wb") as fh:
             fh.write(b"video")
         safe_io.promote_temp_path(reservation, final)
@@ -233,7 +241,7 @@ class TestSafeIO(unittest.TestCase):
             with open(final, "r", encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "ok")
 
-            reservation = safe_io.reserve_temp_path(os.path.join(self.folder, "movie_temp.wav"))
+            reservation = _reserve_closed(os.path.join(self.folder, "movie_temp.wav"))
             self.assertIsNone(reservation.dir_fd)
             # Move the real file aside (keeping its inode allocated, so the
             # filesystem cannot recycle the number) and put a different regular
@@ -256,19 +264,92 @@ class TestSafeIO(unittest.TestCase):
         with patch("modules.safe_io._create_exclusive", side_effect=OSError("disk full")):
             target = os.path.join(self.folder, "movie_temp.wav")
             with self.assertRaises(OSError):
-                safe_io.reserve_temp_path(target)
+                _reserve_closed(target)
         self.assertEqual(self._folder_entries(), [])
 
     def test_name_reservation_retries_then_gives_up(self):
         with patch("modules.safe_io.secrets.token_hex", return_value="fixed"):
-            first = safe_io.reserve_temp_path(os.path.join(self.folder, "movie_temp.wav"))
+            first = _reserve_closed(os.path.join(self.folder, "movie_temp.wav"))
             self.addCleanup(safe_io.discard_temp_path, first)
             target = os.path.join(self.folder, "movie_temp.wav")
             with self.assertRaises(FileExistsError):
-                safe_io.reserve_temp_path(target)
+                _reserve_closed(target)
             with patch("modules.safe_io._create_private_dir", return_value=first.dir_path):
                 with self.assertRaises(FileExistsError):
-                    safe_io.reserve_temp_path(target)
+                    _reserve_closed(target)
+
+    # --- tool_output (external writers such as FFmpeg) ----------------------
+
+    def _skip_without_fd_output(self):
+        if not safe_io.FD_OUTPUT_SUPPORTED:
+            self.skipTest("/dev/fd outputs are POSIX-only")
+
+    def test_tool_output_writes_through_held_descriptor(self):
+        self._skip_without_fd_output()
+        final = os.path.join(self.folder, "movie_temp.wav")
+        with safe_io.tool_output(final, scratch_dir=self.folder) as output:
+            self.assertEqual(output.target, f"/dev/fd/{output.reservation.fd}")
+            self.assertEqual(output.pass_fds, (output.reservation.fd,))
+            with open(output.target, "wb") as fh:
+                fh.write(b"RIFF")
+        with open(final, "rb") as fh:
+            self.assertEqual(fh.read(), b"RIFF")
+        self.assertEqual(self._folder_entries(), ["movie_temp.wav"])
+
+    def test_tool_output_swapped_scratch_entry_never_redirects_the_write(self):
+        # Regression for the FFmpeg -y TOCTOU: the scratch entry is replaced by a
+        # symlink to a victim file while the tool runs. The tool writes through the
+        # held descriptor, so the victim is never opened, and promotion refuses.
+        self._skip_without_fd_output()
+        final = os.path.join(self.folder, "movie_temp.wav")
+        with self.assertRaises(safe_io.SymlinkRefusedError):
+            with safe_io.tool_output(final, scratch_dir=self.folder) as output:
+                os.remove(output.reservation.path)
+                self._symlink_or_skip(self.victim, output.reservation.path)
+                with open(output.target, "wb") as fh:
+                    fh.write(b"overwritten")
+        self._assert_victim_untouched()
+        self.assertFalse(os.path.lexists(final))
+
+    def test_tool_output_discards_scratch_when_the_tool_fails(self):
+        self._skip_without_fd_output()
+        final = os.path.join(self.folder, "movie_multilang.mp4")
+        with self.assertRaises(RuntimeError):
+            with safe_io.tool_output(final, scratch_dir=self.folder):
+                raise RuntimeError("ffmpeg failed")
+        self.assertEqual(self._folder_entries(), [])
+
+    def test_tool_output_private_dir_is_outside_the_input_tree(self):
+        final = os.path.join(self.folder, "movie_multilang.mp4")
+        with safe_io.tool_output(final, scratch_dir=self.folder, bind_descriptor=False) as output:
+            self.assertEqual(output.pass_fds, ())
+            self.assertFalse(os.path.abspath(output.target).startswith(os.path.abspath(self.folder) + os.sep))
+            self.assertTrue(output.target.endswith(".mp4"))
+            private_dir = output.private_dir
+            with open(output.target, "wb") as fh:
+                fh.write(b"video")
+        with open(final, "rb") as fh:
+            self.assertEqual(fh.read(), b"video")
+        self.assertFalse(os.path.exists(private_dir))
+        self.assertEqual(self._folder_entries(), ["movie_multilang.mp4"])
+
+    def test_tool_output_private_dir_is_removed_when_the_tool_fails(self):
+        final = os.path.join(self.folder, "movie_multilang.mp4")
+        with patch("modules.safe_io.FD_OUTPUT_SUPPORTED", False), self.assertRaises(RuntimeError):
+            with safe_io.tool_output(final, scratch_dir=self.folder) as output:
+                private_dir = output.private_dir
+                with open(output.target, "wb") as fh:
+                    fh.write(b"partial")
+                raise RuntimeError("ffmpeg failed")
+        self.assertFalse(os.path.exists(private_dir))
+        self.assertEqual(self._folder_entries(), [])
+
+    def test_tool_output_refuses_symlinked_destination_up_front(self):
+        link = self._plant_symlink("movie_temp.wav")
+        with self.assertRaises(safe_io.SymlinkRefusedError):
+            with safe_io.tool_output(link, scratch_dir=self.folder):
+                self.fail("the tool must not run")
+        self._assert_victim_untouched()
 
     # --- cleanup_temp_files --------------------------------------------------
 

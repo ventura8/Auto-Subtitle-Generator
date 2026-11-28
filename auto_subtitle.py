@@ -33,7 +33,7 @@ from modules.pipeline.transcription import transcribe_video_audio
 from modules.pipeline.translation import translate_segments
 from modules.runtime import nvidia_paths
 from modules.runtime.bootstrap import bootstrap_cpu_env, force_cpu_only_env
-from modules.safe_io import atomic_text_writer, discard_temp_path, promote_temp_path, reserve_temp_path
+from modules.safe_io import atomic_text_writer
 from modules.subtitles.discovery import find_existing_srt_languages, is_usable_language, prioritize_recorded_language
 from modules.utils import log, print_progress_bar
 
@@ -281,36 +281,28 @@ def embed_subtitles(video_path, srt_files, src_lang=None):
     normalized_ext = ext.lower()
     output_path = os.path.join(dir_name, f"{name_no_ext}_multilang{ext}")
 
-    # FFmpeg -y follows symlinks, so mux into a private scratch file (inside the
-    # work directory) and promote. The scratch file is discarded on any exit
-    # that is not a promotion, including Ctrl+C.
+    # FFmpeg -y follows symlinks, so the mux never gets a pathname under the input
+    # folder: it writes through the held scratch descriptor (or a private temp
+    # file) and the result is promoted. Nothing lands on any other exit, Ctrl+C included.
     try:
-        temp_output = reserve_temp_path(output_path, scratch_dir=workdir.ensure_work_dir(dir_name, name_no_ext))
+        work_dir = workdir.ensure_work_dir(dir_name, name_no_ext)
+        with utils.ffmpeg_output(output_path, scratch_dir=work_dir) as output:
+            _run_mux(output, (video_path, srt_files, normalized_ext, src_lang))
     except (OSError, RuntimeError, ValueError) as e:
         log(f"Embedding failed: {e}", "ERROR")
         return None
-    return _mux_and_promote(temp_output, (video_path, srt_files, normalized_ext, src_lang), output_path)
+    return output_path
 
 
-def _mux_and_promote(temp_output, mux_args, output_path):
-    """Run the mux into the reserved scratch file and promote it; discard on any other exit."""
+def _run_mux(output, mux_args):
+    """Bind the mux inputs and run FFmpeg into ``output`` (``ffmpeg_output``'s args, fds, file)."""
     video_path, srt_files, normalized_ext, src_lang = mux_args
-    promoted = False
-    try:
-        with contextlib.ExitStack() as bindings:
-            source, bound_tracks, pass_fds = _bind_mux_inputs(bindings, video_path, srt_files)
-            cmd = _build_embed_command(source, bound_tracks, normalized_ext, temp_output.path, src_lang)
-            total_dur = utils.get_audio_duration(video_path)
-            utils.run_ffmpeg_progress(cmd, "  [Finalizing] Muxing Video", total_dur, pass_fds=pass_fds)
-        promote_temp_path(temp_output, output_path)
-        promoted = True
-        return output_path
-    except (OSError, RuntimeError, ValueError) as e:
-        log(f"Embedding failed: {e}", "ERROR")
-        return None
-    finally:
-        if not promoted:
-            discard_temp_path(temp_output)
+    output_args, output_fds, _ = output
+    with contextlib.ExitStack() as bindings:
+        source, bound_tracks, pass_fds = _bind_mux_inputs(bindings, video_path, srt_files)
+        cmd = _build_embed_command(source, bound_tracks, normalized_ext, output_args, src_lang)
+        total_dur = utils.get_audio_duration(video_path)
+        utils.run_ffmpeg_progress(cmd, "  [Finalizing] Muxing Video", total_dur, pass_fds=(*pass_fds, *output_fds))
 
 
 def _bind_mux_inputs(bindings, video_path, srt_files):
@@ -334,8 +326,12 @@ def _bind_mux_inputs(bindings, video_path, srt_files):
     return source, bound_tracks, tuple(pass_fds)
 
 
-def _build_embed_command(video_path, srt_files, normalized_ext, output_path, src_lang=None):
-    """Build FFmpeg command for multi-language subtitle muxing."""
+def _build_embed_command(video_path, srt_files, normalized_ext, output_args, src_lang=None):
+    """Build FFmpeg command for multi-language subtitle muxing.
+
+    ``output_args`` ends the command: ``ffmpeg_output``'s ``-f <muxer> /dev/fd/N``
+    (or a private temp file), never a pathname under the input folder.
+    """
     cmd = [utils.FFMPEG_CMD, "-y", "-i", video_path]
     for track in srt_files:
         srt_path = track[0]
@@ -350,7 +346,7 @@ def _build_embed_command(video_path, srt_files, normalized_ext, output_path, src
     cmd.extend(["-c:v", "copy", "-c:a", "copy", "-c:s", subtitle_codec])
     cmd.extend(build_primary_media_metadata_args(src_lang if src_lang else srt_files[0][1]))
     cmd.extend(_build_embed_metadata_args(srt_files))
-    cmd.extend(["-loglevel", "info", output_path])
+    cmd.extend(["-loglevel", "info", *output_args])
     return cmd
 
 

@@ -4,10 +4,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, mock_open, patch
 
 from modules import utils
+from tests.tool_output_fake import FakeToolOutput
 
 
 def _fake_work_dir(folder, base_name):
@@ -231,55 +231,52 @@ class TestCoverageUtils(unittest.TestCase):
             mock_run_ffmpeg_progress.assert_not_called()
 
     def test_extract_clean_audio_fail(self):
-        scratch = SimpleNamespace(path="video_temp.scratch.wav")
+        fake_output = FakeToolOutput()
         with (
             patch("os.path.exists", side_effect=[False, False]),
             patch("modules.media.ffmpeg_utils.ensure_work_dir", side_effect=_fake_work_dir),
             patch("modules.media.ffmpeg_utils.get_audio_duration", return_value=123.45),
             patch("modules.media.ffmpeg_utils.run_ffmpeg_progress", side_effect=RuntimeError("Extraction failed")),
-            patch("modules.media.ffmpeg_utils.reserve_temp_path", return_value=scratch),
-            patch("modules.media.ffmpeg_utils.discard_temp_path") as mock_discard,
+            patch("modules.media.ffmpeg_utils.tool_output", fake_output),
             patch("modules.media.ffmpeg_utils.log"),
         ):
             with self.assertRaises(RuntimeError):
                 utils.extract_clean_audio("video.mp4")
-            mock_discard.assert_called_once_with(scratch)
+            self.assertIsInstance(fake_output.outcome, BaseException)
 
     def test_extract_clean_audio_discards_scratch_on_probe_timeout(self):
         # subprocess.TimeoutExpired is not an OSError/RuntimeError; cleanup must still run.
-        scratch = SimpleNamespace(path="video_temp.scratch.wav")
+        fake_output = FakeToolOutput()
         with (
             patch("os.path.exists", return_value=False),
             patch("modules.media.ffmpeg_utils.ensure_work_dir", side_effect=_fake_work_dir),
             patch("modules.media.ffmpeg_utils.get_audio_duration", side_effect=subprocess.TimeoutExpired("ffprobe", 30)),
             patch("modules.media.ffmpeg_utils.run_ffmpeg_progress") as mock_run,
-            patch("modules.media.ffmpeg_utils.reserve_temp_path", return_value=scratch),
-            patch("modules.media.ffmpeg_utils.discard_temp_path") as mock_discard,
+            patch("modules.media.ffmpeg_utils.tool_output", fake_output),
             patch("modules.media.ffmpeg_utils.log"),
         ):
             with self.assertRaises(subprocess.TimeoutExpired):
                 utils.extract_clean_audio("video.mp4")
             mock_run.assert_not_called()
-            mock_discard.assert_called_once_with(scratch)
+            self.assertIsInstance(fake_output.outcome, BaseException)
 
     def test_extract_clean_audio_invalid_output_raises(self):
         # exists: [resume check -> False, scratch validation -> True] so the
         # undersized-output branch (getsize < 1024) is what raises.
-        scratch = SimpleNamespace(path="video_temp.scratch.wav")
+        fake_output = FakeToolOutput()
         with (
             patch("os.path.exists", side_effect=[False, True]),
             patch("modules.media.ffmpeg_utils.ensure_work_dir", side_effect=_fake_work_dir),
             patch("modules.media.ffmpeg_utils.get_audio_duration", return_value=10.0),
             patch("modules.media.ffmpeg_utils.run_ffmpeg_progress"),
-            patch("modules.media.ffmpeg_utils.reserve_temp_path", return_value=scratch),
-            patch("modules.media.ffmpeg_utils.discard_temp_path") as mock_discard,
+            patch("modules.media.ffmpeg_utils.tool_output", fake_output),
             patch("os.path.getsize", return_value=1) as mock_getsize,
             patch("modules.media.ffmpeg_utils.log"),
         ):
             with self.assertRaises(RuntimeError):
                 utils.extract_clean_audio("video.mp4")
             mock_getsize.assert_called_once_with("video_temp.scratch.wav")
-            mock_discard.assert_called_once_with(scratch)
+            self.assertIsInstance(fake_output.outcome, BaseException)
 
     def test_cleanup_temp_files_oserror(self):
         with patch("os.listdir", return_value=["test.wav"]), patch("os.remove", side_effect=OSError("Permission denied")):
