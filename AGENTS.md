@@ -318,12 +318,18 @@ ______________________________________________________________________
      anything beside the video. **Never** `rmtree` or otherwise recurse into
      anything found in the input directory, and never read or change the
      process umask.
-   - **Never** write a pipeline output with a bare `open(path, "w")` or point
-     FFmpeg `-y` at a predictable name in the input directory **or** inside a
-     listable work-/scratch-directory under it. Chunked vocal separation lands
-     `chunk_NNN.wav` and `stems.list` through `reserve_temp_path` /
-     `atomic_text_writer` then promote (`write_audio_window`,
-     `concat_audio_files`). Audio-Separator, which writes its stems by
+   - **Never** write a pipeline output with a bare `open(path, "w")` or hand
+     FFmpeg **any** pathname under the input folder for `-y` output, not even
+     an exclusively created scratch entry: the work directory is listable, so
+     a closed scratch file can be swapped for a link while FFmpeg runs. Every
+     FFmpeg write (audio extraction, the mux, `write_audio_window`,
+     `concat_audio_files`) goes through `ffmpeg_utils.ffmpeg_output` /
+     `safe_io.tool_output`: on POSIX FFmpeg gets `-f <muxer> /dev/fd/N` for
+     the still-held exclusive descriptor (inherited via `pass_fds`), which is
+     promoted with the bound rename; on Windows, or for a suffix with no known
+     muxer, it writes into a private `tempfile.mkdtemp()` directory and the
+     result is copied in with `copy_file_into`. `stems.list` lands through
+     `atomic_text_writer`. Audio-Separator, which writes its stems by
      pathname, is pointed only at a sub-directory of the private audio stage
      outside the input tree, never at anything under the work directory.
    - Existing outputs are safely skipped when valid subtitles already exist.

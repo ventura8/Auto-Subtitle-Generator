@@ -2,8 +2,9 @@ import os
 import sys
 import tempfile
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock, mock_open, patch
+
+from tests.tool_output_fake import FakeToolOutput
 
 
 def _fake_work_dir(folder, base_name):
@@ -264,18 +265,17 @@ class TestUtils(unittest.TestCase):
         # Test extract_clean_audio success path
         # First call is to check reuse (False), second is final check (True)
         exists_side_effect = [False, True]
+        fake_output = FakeToolOutput()
         with (
             patch("os.path.exists", side_effect=exists_side_effect),
             patch("modules.media.ffmpeg_utils.ensure_work_dir", side_effect=_fake_work_dir),
             patch("modules.media.ffmpeg_utils.get_audio_duration", return_value=123.0),
             patch("modules.media.ffmpeg_utils.run_ffmpeg_progress"),
-            patch("modules.media.ffmpeg_utils.reserve_temp_path", return_value=SimpleNamespace(path="video_temp.scratch.wav")),
-            patch("modules.media.ffmpeg_utils.promote_temp_path"),
-            patch("modules.media.ffmpeg_utils.discard_temp_path") as mock_discard,
+            patch("modules.media.ffmpeg_utils.tool_output", fake_output),
             patch("os.path.getsize", return_value=2048),
         ):  # valid size
             res = utils.extract_clean_audio("video.mp4")
-            mock_discard.assert_not_called()
+            self.assertIsNone(fake_output.outcome)
             self.assertTrue(res.endswith("_temp.wav"))
 
     def test_save_and_parse_srt(self):

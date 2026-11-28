@@ -18,10 +18,18 @@ def _popen_returning(returncode, stderr_text=""):
     return process
 
 
-def _write_cmd_output(cmd, payload=b"WAV"):
-    """Emulate FFmpeg by writing ``payload`` to the command's final output path."""
+def _write_cmd_output(cmd, pass_fds=(), payload=b"WAV"):
+    """Emulate FFmpeg by writing ``payload`` to the command's final output (``/dev/fd/N`` or a private file)."""
+    if pass_fds:
+        assert_held_output(cmd, pass_fds)
     with open(cmd[-1], "wb") as handle:
         handle.write(payload)
+
+
+def assert_held_output(cmd, pass_fds):
+    """The output must be an inherited descriptor with an explicit muxer, never a pathname."""
+    if cmd[-1] != f"/dev/fd/{pass_fds[-1]}" or cmd[-3] != "-f":
+        raise AssertionError(f"FFmpeg output is not a held descriptor: {cmd[-3:]} {pass_fds}")
 
 
 class TestRunFfmpegQuiet(unittest.TestCase):
@@ -63,9 +71,11 @@ class TestWriteAudioWindow(unittest.TestCase):
             self.assertNotIn("-ar", cmd)
             self.assertEqual(cmd[cmd.index("-c:a") + 1], "pcm_f32le")
             self.assertEqual(cmd[cmd.index("-rf64") + 1], "auto")
-            # FFmpeg must write into a private scratch file, not the predictable destination.
+            # FFmpeg must never get a pathname under the input tree: it writes through the
+            # held scratch descriptor (POSIX) or a private temp file outside it.
             self.assertNotEqual(cmd[-1], dst)
-            self.assertTrue(cmd[-1].startswith(folder + os.sep))
+            self.assertFalse(cmd[-1].startswith(folder + os.sep))
+            self.assertEqual(cmd[-2], "wav")
             self.assertTrue(os.path.isfile(dst))
             with open(dst, "rb") as handle:
                 self.assertEqual(handle.read(), b"WAV")

@@ -1,5 +1,6 @@
 """FFmpeg operations and audio extraction utilities."""
 
+import contextlib
 import gc
 import os
 import shutil
@@ -10,12 +11,26 @@ import time
 from ..configuration import config
 from ..runtime.logging_utils import log, register_subprocess, unregister_subprocess
 from ..runtime.progress import print_progress_bar
-from ..safe_io import atomic_text_writer, discard_temp_path, promote_temp_path, reserve_temp_path
+from ..safe_io import atomic_text_writer, tool_output
 from ..subtitles.timestamp_utils import parse_timestamp
 from ..workdir import ensure_work_dir
 from .input_binding import media_source, rewind_inputs
 
 _VENV_DIR_NAME = ".venv"
+# FFmpeg writes through /dev/fd/N, which has no extension, so it is told the
+# muxer it would otherwise have guessed from the destination's suffix.
+_OUTPUT_MUXERS = {
+    ".wav": "wav",
+    ".mp4": "mp4",
+    ".m4v": "ipod",
+    ".mov": "mov",
+    ".mkv": "matroska",
+    ".webm": "webm",
+    ".avi": "avi",
+    ".flv": "flv",
+    ".ts": "mpegts",
+    ".mts": "mpegts",
+}
 
 
 def _resolve_ffmpeg_pair(bin_dir, ext):
@@ -111,51 +126,63 @@ def extract_clean_audio(video_path):
 
     log("  [Pre-Process] Extracting & Normalizing Audio...", "INFO")
 
-    # FFmpeg -y follows symlinks, so extract into a private scratch file and promote.
-    scratch = reserve_temp_path(temp_wav, scratch_dir=work_dir)
+    # FFmpeg -y follows symlinks, so it never gets a pathname in the work directory:
+    # it writes through the held scratch descriptor (or a private temp file).
     source, pass_fds = media_source(video_path)
-    cmd = [
-        FFMPEG_CMD,
-        "-y",
-        "-i",
-        source,
-        "-vn",
-        "-ac",
-        "1",
-        "-ar",
-        "16000",
-        "-c:a",
-        "pcm_f32le",
-        "-af",
-        "loudnorm=I=-16:TP=-1.5:LRA=11",
-        # A plain RIFF WAV caps at 4 GB (about 17 h at this format); RF64 lifts that.
-        "-rf64",
-        "auto",
-        scratch.path,
-    ]
-
-    promoted = False
     try:
-        total_dur = get_audio_duration(video_path)
-        run_ffmpeg_progress(cmd, "  [Sample] Extracting Audio", total_dur, pass_fds=pass_fds)
-        _validate_clean_audio_file(scratch.path)
-        promote_temp_path(scratch, temp_wav)
-        promoted = True
+        with ffmpeg_output(temp_wav, scratch_dir=work_dir) as (output_args, output_fds, written):
+            cmd = [
+                FFMPEG_CMD,
+                "-y",
+                "-i",
+                source,
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_f32le",
+                "-af",
+                "loudnorm=I=-16:TP=-1.5:LRA=11",
+                # A plain RIFF WAV caps at 4 GB (about 17 h at this format); RF64 lifts that.
+                "-rf64",
+                "auto",
+                *output_args,
+            ]
+            total_dur = get_audio_duration(video_path)
+            run_ffmpeg_progress(cmd, "  [Sample] Extracting Audio", total_dur, pass_fds=(*pass_fds, *output_fds))
+            _validate_clean_audio_file(written)
     except (OSError, RuntimeError) as e:
         log(f"Audio extraction failed: {e}", "ERROR")
         raise
-    finally:
-        if not promoted:
-            discard_temp_path(scratch)
     return temp_wav
 
 
-def run_ffmpeg_quiet(cmd):
+@contextlib.contextmanager
+def ffmpeg_output(final_path, scratch_dir=None):
+    """Yield ``(output args, fds to inherit, written file)`` for an FFmpeg write landing on ``final_path``.
+
+    The output is never a pathname under the input tree: on POSIX FFmpeg gets
+    ``-f <muxer> /dev/fd/N`` for the exclusively created scratch file, which
+    stays open until it is promoted; elsewhere (or for a suffix with no known
+    muxer) it writes into a private temp directory and the result is copied
+    in atomically. Nothing lands on ``final_path`` if the block raises.
+    """
+    muxer = _OUTPUT_MUXERS.get(os.path.splitext(final_path)[1].lower())
+    with tool_output(final_path, scratch_dir=scratch_dir, bind_descriptor=muxer is not None) as output:
+        format_args = ["-f", muxer] if muxer else []
+        yield [*format_args, output.target], output.pass_fds, output.target
+
+
+def run_ffmpeg_quiet(cmd, pass_fds=()):
     """Run an FFmpeg command with no progress UI, raising RuntimeError on a non-zero exit.
 
     Used for the many short cut/trim/join operations of chunked vocal
     separation, where a progress bar per call would only be noise.
+    ``pass_fds`` inherits descriptor-bound inputs and outputs into the child.
     """
+    rewind_inputs(pass_fds)
     with subprocess.Popen(
         cmd,
         stdout=subprocess.DEVNULL,
@@ -163,6 +190,7 @@ def run_ffmpeg_quiet(cmd):
         creationflags=(subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0),
         encoding="utf-8",
         errors="replace",
+        pass_fds=pass_fds,
     ) as process:
         register_subprocess(process)
         try:
@@ -178,44 +206,34 @@ def write_audio_window(source_path, target_path, start_seconds, length_seconds, 
 
     ``mono_16k`` downmixes and resamples to the 16 kHz mono format Whisper
     consumes, which also keeps a joined multi-hour stem far below the RIFF
-    limit. FFmpeg ``-y`` follows symlinks, so the cut is written into a
-    private scratch file and promoted onto ``target_path``.
+    limit. FFmpeg ``-y`` follows symlinks, so the cut goes through
+    ``ffmpeg_output`` (held scratch descriptor or private temp file) and is
+    promoted onto ``target_path``.
     """
-    scratch_dir = os.path.dirname(target_path) or "."
-    reservation = reserve_temp_path(target_path, scratch_dir=scratch_dir)
-    try:
-        _run_audio_window_ffmpeg(source_path, reservation.path, start_seconds, length_seconds, mono_16k)
-        promote_temp_path(reservation, target_path)
-    except BaseException:
-        discard_temp_path(reservation)
-        raise
+    with ffmpeg_output(target_path, scratch_dir=os.path.dirname(target_path) or ".") as (output_args, output_fds, _):
+        _run_audio_window_ffmpeg(source_path, (output_args, output_fds), start_seconds, length_seconds, mono_16k)
 
 
 def concat_audio_files(source_paths, target_path, list_path):
     """Join same-format WAV files in order into ``target_path`` (RF64 once it outgrows RIFF).
 
     ``list_path`` holds the concat manifest. Both it and ``target_path`` are
-    landed through ``safe_io`` so a planted symlink at either predictable
-    name cannot be followed by ``open`` or FFmpeg ``-y``.
+    landed through ``safe_io`` (the join via ``ffmpeg_output``) so a planted
+    symlink at either name cannot be followed by ``open`` or FFmpeg ``-y``.
     """
     _write_concat_manifest(source_paths, list_path)
-    scratch_dir = os.path.dirname(target_path) or "."
-    reservation = reserve_temp_path(target_path, scratch_dir=scratch_dir)
-    try:
-        _run_concat_ffmpeg(list_path, reservation.path)
-        promote_temp_path(reservation, target_path)
-    except BaseException:
-        discard_temp_path(reservation)
-        raise
+    with ffmpeg_output(target_path, scratch_dir=os.path.dirname(target_path) or ".") as (output_args, output_fds, _):
+        _run_concat_ffmpeg(list_path, (output_args, output_fds))
 
 
-def _run_audio_window_ffmpeg(source_path, output_path, start_seconds, length_seconds, mono_16k):
-    """Point FFmpeg at an already-reserved ``output_path`` for one audio window cut."""
+def _run_audio_window_ffmpeg(source_path, output, start_seconds, length_seconds, mono_16k):
+    """Run one audio window cut into ``output`` (``(output args, fds)`` from ``ffmpeg_output``)."""
+    output_args, output_fds = output
     cmd = [FFMPEG_CMD, "-y", "-loglevel", "error", "-ss", f"{start_seconds:.3f}", "-t", f"{length_seconds:.3f}", "-i", source_path]
     if mono_16k:
         cmd += ["-ac", "1", "-ar", "16000"]
-    cmd += ["-c:a", "pcm_f32le", "-rf64", "auto", output_path]
-    run_ffmpeg_quiet(cmd)
+    cmd += ["-c:a", "pcm_f32le", "-rf64", "auto", *output_args]
+    run_ffmpeg_quiet(cmd, pass_fds=output_fds)
 
 
 def _write_concat_manifest(source_paths, list_path):
@@ -230,8 +248,9 @@ def _write_concat_manifest(source_paths, list_path):
             handle.write(f"file '{_concat_quote(os.path.abspath(path))}'\n")
 
 
-def _run_concat_ffmpeg(list_path, target_path):
-    """Stream-copy concat demuxer inputs into an already-reserved ``target_path``."""
+def _run_concat_ffmpeg(list_path, output):
+    """Stream-copy concat demuxer inputs into ``output`` (``(output args, fds)`` from ``ffmpeg_output``)."""
+    output_args, output_fds = output
     run_ffmpeg_quiet(
         [
             FFMPEG_CMD,
@@ -248,8 +267,9 @@ def _run_concat_ffmpeg(list_path, target_path):
             "copy",
             "-rf64",
             "auto",
-            target_path,
-        ]
+            *output_args,
+        ],
+        pass_fds=output_fds,
     )
 
 

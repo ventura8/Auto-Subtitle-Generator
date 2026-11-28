@@ -12,6 +12,7 @@ from modules.media import ffmpeg_utils
 from modules.models import Segment
 from modules.pipeline import isolated_translator, translation
 from modules.subtitles import srt_io
+from tests.tool_output_fake import run_tool
 
 
 class _WorkDirCase(unittest.TestCase):
@@ -221,9 +222,13 @@ class TestEmbedScratch(_WorkDirCase):
         ):
             return auto_subtitle.embed_subtitles(self.video, [(os.path.join(self.folder, "movie.en.srt"), "en", "English")], "en")
 
-    def test_mux_scratch_is_in_work_dir_and_promoted(self):
+    def test_mux_output_is_never_a_pathname_under_the_input_folder(self):
         def fake_ffmpeg(cmd, _desc, _dur, pass_fds=()):
-            self.assertTrue(cmd[-1].startswith(os.path.join(self.work_dir, safe_io.SCRATCH_PREFIX)))
+            # The held scratch descriptor (POSIX) or a private temp file, with the muxer named.
+            self.assertFalse(os.path.abspath(cmd[-1]).startswith(os.path.abspath(self.folder) + os.sep))
+            self.assertEqual(cmd[-3:-1], ["-f", "mp4"])
+            if safe_io.FD_OUTPUT_SUPPORTED:
+                self.assertEqual(cmd[-1], f"/dev/fd/{pass_fds[-1]}")
             with open(cmd[-1], "wb") as handle:
                 handle.write(b"muxed")
 
@@ -258,7 +263,8 @@ class TestEmbedScratch(_WorkDirCase):
         self.assertIn("1:s", cmd)
         self.assertNotIn("1", cmd)
         if os.name != "nt":
-            self.assertEqual(srt_input, f"/dev/fd/{seen['fds'][-1]}")
+            self.assertIn(srt_input, [f"/dev/fd/{fd}" for fd in seen["fds"]])
+            self.assertNotEqual(srt_input, cmd[-1])
 
     def test_subtitle_swapped_for_link_is_refused(self):
         secret = self._write(os.path.join(self.folder, "secret.bin"), "confidential")
@@ -362,7 +368,10 @@ class TestResumeAndPivotSymlinkHardening(_WorkDirCase):
 class TestExtractCleanAudioWorkDir(_WorkDirCase):
     def test_extracted_audio_lands_in_work_dir(self):
         def fake_ffmpeg(cmd, _desc, _dur, pass_fds=()):
-            self.assertTrue(cmd[-1].startswith(os.path.join(self.work_dir, safe_io.SCRATCH_PREFIX)))
+            self.assertFalse(os.path.abspath(cmd[-1]).startswith(os.path.abspath(self.folder) + os.sep))
+            self.assertEqual(cmd[-3:-1], ["-f", "wav"])
+            if safe_io.FD_OUTPUT_SUPPORTED:
+                self.assertEqual(cmd[-1], f"/dev/fd/{pass_fds[-1]}")
             with open(cmd[-1], "wb") as handle:
                 handle.write(b"\x00" * 4096)
 
@@ -572,11 +581,19 @@ class TestSafeIoScratchDir(_WorkDirCase):
             self.assertEqual(handle.read(), "content")
         self.assertEqual(os.listdir(self.work_dir), [])
 
-    def test_reserve_temp_path_scratch_dir_discard(self):
+    def test_tool_output_scratch_dir_discard(self):
         workdir.ensure_work_dir(self.folder, "movie")
-        reservation = safe_io.reserve_temp_path(os.path.join(self.folder, "movie_multilang.mp4"), scratch_dir=self.work_dir)
-        self.assertTrue(reservation.path.startswith(self.work_dir))
-        safe_io.discard_temp_path(reservation)
+        scratch_paths = []
+
+        def record_then_fail(output):
+            if output.reservation is not None:
+                scratch_paths.append(output.reservation.path)
+            raise RuntimeError("mux failed")
+
+        context = safe_io.tool_output(os.path.join(self.folder, "movie_multilang.mp4"), scratch_dir=self.work_dir)
+        with self.assertRaises(RuntimeError):
+            run_tool(context, record_then_fail)
+        self.assertTrue(all(path.startswith(self.work_dir) for path in scratch_paths))
         self.assertEqual(os.listdir(self.work_dir), [])
 
     def test_srt_writers_forward_scratch_dir(self):

@@ -259,7 +259,7 @@ class TestChunkedSeparation(_ChunkCase):
         self.assertEqual([e for e in self._work_entries() if e.startswith(safe_io.SCRATCH_PREFIX)], [], "no leaked reservation")
 
     def test_join_passes_final_path_so_concat_owns_the_only_reservation(self):
-        # Nesting an outer reserve_temp_path around concat would replace that
+        # Nesting an outer reservation around concat would replace that
         # reserved inode on promote and make the caller's promote refuse the join.
         stems = [self._write(os.path.join(self.work_dir, f"movie_sepchunk_00{i}.wav")) for i in range(2)]
         joined_path = os.path.join(self.work_dir, "movie_temp_(Vocals)_chunked.wav")

@@ -4,8 +4,9 @@ import os
 import sys
 import unittest
 import unittest.mock
-from types import SimpleNamespace
 from unittest.mock import MagicMock, mock_open, patch
+
+from tests.tool_output_fake import FakeFfmpegOutput
 
 
 def _fake_work_dir(folder, base_name):
@@ -492,12 +493,12 @@ class TestAutoSubtitleUltimate(unittest.TestCase):
 
     def test_embed_subtitles(self):
         # Cover embed_subtitles logic
-        scratch = SimpleNamespace(path=".temp_output.vid.scratch.mp4")
+        fake_output = FakeFfmpegOutput(target="/dev/fd/9", pass_fds=(9,))
         with (
             patch("auto_subtitle.utils.run_ffmpeg_progress") as m_run,
             patch("auto_subtitle.utils.get_audio_duration", return_value=100),
-            patch("auto_subtitle.reserve_temp_path", return_value=scratch),
-            patch("auto_subtitle.promote_temp_path") as m_promote,
+            patch("auto_subtitle.utils.ffmpeg_output", fake_output),
+            patch("auto_subtitle.workdir.ensure_work_dir", return_value="vid.asg-temp"),
             patch("auto_subtitle.utils.validate_srt", return_value=True),
             patch("os.path.exists", return_value=False),
         ):  # output doesn't exist
@@ -508,9 +509,11 @@ class TestAutoSubtitleUltimate(unittest.TestCase):
             cmd = m_run.call_args[0][0]
             self.assertIn("-c:s", cmd)
             self.assertIn("mov_text", cmd)  # since .mp4
-            # FFmpeg must write to the unpredictable scratch path, never the final name
-            self.assertEqual(cmd[-1], ".temp_output.vid.scratch.mp4")
-            m_promote.assert_called_once_with(scratch, os.path.join(".", "vid_multilang.mp4"))
+            # FFmpeg writes through the held scratch descriptor, never a pathname.
+            self.assertEqual(cmd[-3:], ["-f", "mp4", "/dev/fd/9"])
+            self.assertEqual(m_run.call_args.kwargs["pass_fds"][-1], 9)
+            self.assertEqual(fake_output.final_paths, [(os.path.join(".", "vid_multilang.mp4"), "vid.asg-temp", True)])
+            self.assertIsNone(fake_output.outcome)
 
             # Verify metadata
             self.assertIn("language=en", cmd)
