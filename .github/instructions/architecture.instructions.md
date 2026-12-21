@@ -56,9 +56,12 @@
 
 ## Observability boundary
 
-Use `modules/runtime/telemetry.py` for opt-in Better Stack reporting. Only fixed
-events, numeric measurements, sanitized exception code locations and approved
-metadata (release, stage, role, environment, run ID and exception class) may
-leave the process. Both main and isolated-worker entrypoints own bounded
-exporter shutdown. Keep successful jobs out of Errors and preserve offline
-operation. See `docs/observability.md`.
+Use `modules/runtime/telemetry.py` for default-on Better Stack reporting. Honor
+`ASG_TELEMETRY=0` (also `false`, `no`, `off`) before reading bundled settings or
+importing SDKs. Release bundles inject ingestion-only credentials from
+repository secrets; environment overrides take precedence. Only fixed events,
+numeric measurements, sanitized exception code locations and approved metadata
+(release, stage, role, environment, run ID and exception class) may leave the
+process. Both main and isolated-worker entrypoints own bounded exporter
+shutdown. Keep successful jobs out of Errors and preserve offline operation. See
+`docs/observability.md`.

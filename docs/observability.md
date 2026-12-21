@@ -1,29 +1,48 @@
 # Better Stack errors and analytics
 
-Version 1.4.0 adds opt-in telemetry for this local-first application. Processing
-works offline and does not require Better Stack. No telemetry SDK is loaded and
-no network exporter is started unless `ASG_TELEMETRY=1` (or `true`/`yes`).
+Starting with version 1.4.1, official release bundles report errors and
+processing analytics automatically to the project's Better Stack destinations.
+No account, ingestion settings or enable flag is required. Processing still
+works offline.
 
-## Setup
+## Opt out
 
-Install the normal project dependencies. Create a Python Logs source and a
-correlated Python Errors application in Better Stack. Export these environment
-variables before launching the application; the isolated translator inherits
-them:
+Set `ASG_TELEMETRY=0` before launching the application. `false`, `no` and `off`
+also disable reporting. Values are case-insensitive and surrounding whitespace
+is ignored. Unset, empty and other values enable reporting. Opting out prevents
+reading bundled settings, importing telemetry SDKs and starting either exporter.
+The isolated translator inherits the setting.
 
 ```powershell
-$env:ASG_TELEMETRY = "1"
+$env:ASG_TELEMETRY = "0"
+```
+
+On Linux/macOS, use `export ASG_TELEMETRY=0` instead. Settings are read once at
+each process entrypoint, not on every config reload. A `.env` file is not loaded
+automatically.
+
+## Destination overrides and source installs
+
+Release builds inject `modules/runtime/telemetry_destinations.json` from three
+GitHub Actions secrets. Only ingestion credentials enter the bundles: never a
+team-management API token. Bundled ingestion credentials are extractable by
+recipients and must have ingestion-only privileges. Rotate them in repository
+secrets and publish a new release if needed. The settings file is Git-ignored;
+no credentials are committed to source control. The release fails if a required
+setting is missing and verifies that every bundle contains the settings file.
+
+Environment variables override the bundled destinations. An explicitly empty
+value disables that channel. Source checkouts do not contain the bundled file;
+configure these variables when running from source or sending to your own team:
+
+```powershell
 $env:ASG_BETTER_STACK_DSN = "https://APPLICATION_TOKEN@INGESTING_HOST/APPLICATION_ID"
 $env:ASG_BETTER_STACK_SOURCE_TOKEN = "SOURCE_TOKEN"
 $env:ASG_BETTER_STACK_LOGS_URL = "https://INGESTING_HOST"
 ```
 
-On Linux/macOS, use `export NAME='value'` instead. Set `ASG_TELEMETRY=0` to opt
-out. Environment variables are read once at each process entrypoint, not on
-every config reload. A `.env` file is not loaded automatically. Never commit
-credentials or put a team-management API token in the application. Errors and
-Logs work independently when only one destination is configured. Only HTTPS
-Better Stack ingestion hosts are accepted.
+Errors and Logs work independently when only one destination is configured. Only
+HTTPS Better Stack ingestion hosts are accepted.
 
 ## Data contract
 

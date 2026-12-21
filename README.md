@@ -21,7 +21,8 @@ performance on any system.
 - v1.3.1: [docs/releases/v1.3.1.md](docs/releases/v1.3.1.md)
 - v1.3.0: [docs/releases/v1.3.0.md](docs/releases/v1.3.0.md)
 - v1.2.9: [docs/releases/v1.2.9.md](docs/releases/v1.2.9.md)
-- GitHub release body (copy-ready): [docs/releases/v1.3.1_github_description.md](docs/releases/v1.3.1_github_description.md)
+- GitHub release body (copy-ready):
+  [docs/releases/v1.3.1_github_description.md](docs/releases/v1.3.1_github_description.md)
 - v1.2.8: [docs/releases/v1.2.8.md](docs/releases/v1.2.8.md)
 - v1.2.7: [docs/releases/v1.2.7.md](docs/releases/v1.2.7.md)
 - v1.2.6: [docs/releases/v1.2.6.md](docs/releases/v1.2.6.md)
@@ -62,12 +63,11 @@ The system automatically selects one of the following profiles based on your
 detected VRAM:
 
 | Profile | VRAM Trigger | NLLB Batch Size | Compute Precision | Target GPU | |
-:--- | :--- | :---: | :---: | :--- |
-| **ULTRA** | 22 GB+ | 32 (Max) | `float16` | RTX 3090 / 4090 / 5090 |
-| **HIGH** | 15 GB+ | 16 (Max) | `float16` | RTX 4080 / 5080 |
-| **MID** | 10 GB+ | 8 (Max) | `float16` | RTX 3080 / 4070 |
-| **LOW** | < 10 GB | 4 (Max) | `int8_float16` | RTX 3060 / 2060 |
-| **CPU** | N/A | 1 | `int8` | No GPU Found |
+:--- | :--- | :---: | :---: | :--- | | **ULTRA** | 22 GB+ | 32 (Max) | `float16`
+| RTX 3090 / 4090 / 5090 | | **HIGH** | 15 GB+ | 16 (Max) | `float16` | RTX 4080
+/ 5080 | | **MID** | 10 GB+ | 8 (Max) | `float16` | RTX 3080 / 4070 | | **LOW**
+| < 10 GB | 4 (Max) | `int8_float16` | RTX 3060 / 2060 | | **CPU** | N/A | 1 |
+`int8` | No GPU Found |
 
 - **ULTRA (RTX 5090 - 32GB VRAM):**
   - **High-Fidelity Transcription:** Uses Sequential Whisper with Tuned VAD for
@@ -103,32 +103,34 @@ remains backward compatible.
 ### **3. Full GPU AI Processing**
 
 - **Transcription:** Faster-Whisper (Large-v3) running natively on CUDA for
-  every language that `auto` routing does not send elsewhere, or for all of
-  them with `--asr whisper`. Two NVIDIA engines are available (`--asr` or
+  every language that `auto` routing does not send elsewhere, or for all of them
+  with `--asr whisper`. Two NVIDIA engines are available (`--asr` or
   `asr.engine`):
-  - `canary` — [NVIDIA Canary-1B-v2](https://huggingface.co/nvidia/canary-1b-v2).
-    Published FLEURS results put it ahead of Whisper on Romanian and 14 other
-    European languages. It cannot detect the language itself, so Whisper
-    detects it first.
-  - `parakeet` — [NVIDIA Parakeet-TDT-0.6B-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+  - `canary` —
+    [NVIDIA Canary-1B-v2](https://huggingface.co/nvidia/canary-1b-v2). Published
+    FLEURS results put it ahead of Whisper on Romanian and 14 other European
+    languages. It cannot detect the language itself, so Whisper detects it
+    first.
+  - `parakeet` —
+    [NVIDIA Parakeet-TDT-0.6B-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
     Much faster than Whisper, less accurate.
   - `auto` — detect the language with Whisper (a vote over 8 windows spread
-    across the whole file, so an English intro does not decide it), then use
-    the engine listed for that language in `asr.routes`. This is the
-    default. Out of the box Romanian, Bulgarian, Croatian, Estonian, Latvian,
-    Lithuanian, Maltese, Slovak and Slovenian go to Canary; every other
-    language stays on Whisper.
+    across the whole file, so an English intro does not decide it), then use the
+    engine listed for that language in `asr.routes`. This is the default. Out of
+    the box Romanian, Bulgarian, Croatian, Estonian, Latvian, Lithuanian,
+    Maltese, Slovak and Slovenian go to Canary; every other language stays on
+    Whisper.
   - Both NVIDIA models cover 25 European languages and run through the
-    `transformers` already installed (no NeMo). An unsupported language, a
-    model that does not load or fit, or output that is mostly empty falls back
-    to Whisper with a logged warning.
+    `transformers` already installed (no NeMo). An unsupported language, a model
+    that does not load or fit, or output that is mostly empty falls back to
+    Whisper with a logged warning.
   - **Why those languages:** on the full FLEURS test splits Canary cut word
     errors (diacritics counted) by 20-73 % against Whisper large-v3 in each of
     them, e.g. Romanian 8.91 % → 6.90 %, and halved Romanian long-form errors
     with three times tighter cue timing. Whisper stayed as good or better in
     English, German, French, Spanish, Italian, Portuguese, Dutch, Polish,
-    Russian, Ukrainian and the Nordic languages. Parakeet is the fastest
-    engine but was never the most accurate. Tables:
+    Russian, Ukrainian and the Nordic languages. Parakeet is the fastest engine
+    but was never the most accurate. Tables:
     [docs/hardware_optimization.md](docs/hardware_optimization.md#benchmark-results).
 - **Translation:** Configurable engine via `config.yaml`:
 - `nllb` (default, fast and stable; uses NLLB batch translation flow)
@@ -182,53 +184,52 @@ global reach:
   individual language is translated, preventing data loss if the process is
   interrupted.
 - **One Work Directory Per Video:** Every temporary file (extracted audio,
-  isolated vocals, translation manifests and worker outputs, the recorded
-  source language, and in-flight scratch files) lives in
-  `<video name>.asg-temp/` next to the video. Nothing else is written beside
-  the video except the final `.srt` files and the `_multilang` container. The
-  one exception is the audio the models read during transcription: it is
-  copied into a private directory under your system temp folder
-  (`%TEMP%` / `$TMPDIR`) and removed when transcription ends.
-- **Resume After Power Loss:** The work directory is kept whenever a video
-  does not finish (crash, Ctrl+C, power outage, failed stage), so the next run
-  reuses the extracted audio, the isolated vocals, the source SRT, the English
-  pivot, and every translated SRT that already exists. Truncated or stale
-  intermediates are detected and redone.
-- **Nothing Left Behind:** Once a video is muxed (or found to contain no
-  speech, or skipped because its output already exists) the work directory
-  is removed, and legacy sidecars from older releases are swept from the video
-  folder.
+  isolated vocals, translation manifests and worker outputs, the recorded source
+  language, and in-flight scratch files) lives in `<video name>.asg-temp/` next
+  to the video. Nothing else is written beside the video except the final `.srt`
+  files and the `_multilang` container. The one exception is the audio the
+  models read during transcription: it is copied into a private directory under
+  your system temp folder (`%TEMP%` / `$TMPDIR`) and removed when transcription
+  ends.
+- **Resume After Power Loss:** The work directory is kept whenever a video does
+  not finish (crash, Ctrl+C, power outage, failed stage), so the next run reuses
+  the extracted audio, the isolated vocals, the source SRT, the English pivot,
+  and every translated SRT that already exists. Truncated or stale intermediates
+  are detected and redone.
+- **Nothing Left Behind:** Once a video is muxed (or found to contain no speech,
+  or skipped because its output already exists) the work directory is removed,
+  and legacy sidecars from older releases are swept from the video folder.
 - **Untrusted Input Folders Are Safe:** A video is only processed if it is a
   plain regular file inside the folder you selected. Symlinks and Windows
   junctions are skipped with a warning, and the pipeline keeps the validated
   file open for the whole run so FFmpeg reads exactly that file — a link or
-  directory swapped in afterwards (on a USB stick or a shared folder) can
-  never make it read, transcribe, or copy media from elsewhere on your machine.
-  On Windows the input is copied to `%TEMP%` for the duration of its run.
-  The models never read from (or write into) the work directory beside the
-  video either: the audio they use is copied into a private temp directory
-  before any model loads, and the translation worker reaches its files only
-  through the work directory it validated, so nothing swapped in during a
-  long model load is ever followed.
+  directory swapped in afterwards (on a USB stick or a shared folder) can never
+  make it read, transcribe, or copy media from elsewhere on your machine. On
+  Windows the input is copied to `%TEMP%` for the duration of its run. The
+  models never read from (or write into) the work directory beside the video
+  either: the audio they use is copied into a private temp directory before any
+  model loads, and the translation worker reaches its files only through the
+  work directory it validated, so nothing swapped in during a long model load is
+  ever followed.
 - **VRAM-Aware Tuning:** The translation model is chosen to fit the card
-  (`models.nllb: auto` picks NLLB-3.3B from 11 GB, the distilled 1.3B from
-  5 GB, the distilled 600M below), Whisper drops to int8 weights on small
-  cards, and the translation batch is sized from the VRAM actually free after
-  the model loads, so a shared or smaller GPU gets a smaller batch instead of
-  an out-of-memory fallback to the CPU. `performance.max_vram_usage_gb` caps
-  what the pipeline plans against.
+  (`models.nllb: auto` picks NLLB-3.3B from 11 GB, the distilled 1.3B from 5 GB,
+  the distilled 600M below), Whisper drops to int8 weights on small cards, and
+  the translation batch is sized from the VRAM actually free after the model
+  loads, so a shared or smaller GPU gets a smaller batch instead of an
+  out-of-memory fallback to the CPU. `performance.max_vram_usage_gb` caps what
+  the pipeline plans against.
 - **Multi-Hour Videos:** Vocal separation runs in 30-minute chunks (configurable
   via `separation_chunk_minutes`), so a 4-hour recording never needs more than a
   few gigabytes of RAM and no intermediate file ever approaches the 4 GB WAV
-  limit. Each finished chunk is kept as resume state, and the joined vocal
-  track is 16 kHz mono, the format Whisper consumes, so it stays small.
-  Transcription, translation, and muxing already stream or window internally;
-  the Canary/Parakeet path reads the audio span by span and runs voice
-  detection in 10-minute blocks, so it never holds a multi-hour file in RAM.
+  limit. Each finished chunk is kept as resume state, and the joined vocal track
+  is 16 kHz mono, the format Whisper consumes, so it stays small. Transcription,
+  translation, and muxing already stream or window internally; the
+  Canary/Parakeet path reads the audio span by span and runs voice detection in
+  10-minute blocks, so it never holds a multi-hour file in RAM.
 - **Model Download Integrity & Auto-Recovery:** Every downloaded AI model and
   tokenizer checkpoint (`BS-Roformer`, `Faster-Whisper`, `Canary`, `Parakeet`,
-  `NLLB`, `TranslateGemma`) automatically detects corrupted or truncated downloads,
-  purges the stale cache, and re-downloads cleanly without crashing.
+  `NLLB`, `TranslateGemma`) automatically detects corrupted or truncated
+  downloads, purges the stale cache, and re-downloads cleanly without crashing.
 - **Intelligent Skip & Safe Resume:**
   - Automatically skips videos that already have a final `_multilang` output for
     the same container extension.
@@ -334,8 +335,8 @@ complete runtime, then executes the pipeline.
 - **Test/local quality gate**: installs `main + dev` groups **without** `ml`.
   - Used by `run_local_pipeline.ps1` and `run_local_pipeline.sh` to validate
     logic against real light dependencies without GPU-heavy packages.
-- **ASR benchmark** (optional): the `bench` group adds `pyarrow`, which only
-  the VoxPopuli section of the benchmark harness needs. Results go to
+- **ASR benchmark** (optional): the `bench` group adds `pyarrow`, which only the
+  VoxPopuli section of the benchmark harness needs. Results go to
   `.cache/asr_benchmark/`.
 
 ```bash
@@ -372,13 +373,11 @@ defined in `config.yaml`.
 
 Command-line options:
 
-| Option | Meaning |
-| :--- | :--- |
-| `--lang ro` | Force the source language (skips language detection). |
-| `--prompt "..."` | Custom initial prompt for Whisper. |
-| `--cpu` | Force CPU-only inference. |
-| `--asr ENGINE` | `whisper`, `canary`, `parakeet`, `auto`; overrides config. |
-| `--version` | Print the version and exit. |
+| Option | Meaning | | :--- | :--- | | `--lang ro` | Force the source language
+(skips language detection). | | `--prompt "..."` | Custom initial prompt for
+Whisper. | | `--cpu` | Force CPU-only inference. | | `--asr ENGINE` | `whisper`,
+`canary`, `parakeet`, `auto`; overrides config. | | `--version` | Print the
+version and exit. |
 
 The script will produce:
 
@@ -429,19 +428,21 @@ Coverage is enforced at **at least 90%** (`--cov-fail-under=90`).
 
 ### **📦 Dependency Notes**
 
-The `ml` group deliberately does **not** pin `nvidia-cublas`, `nvidia-cuda-nvrtc`
-or `nvidia-nvjitlink`. `torch` pulls `cuda-toolkit`, and the two `torch` entries
-resolve to different `cuda-toolkit` versions (13.2.2 for the `+cu132` build,
-13.0.3 for the plain PyPI build macOS selects), which require different
-`nvidia-*` versions. Pinning for one branch makes the lock unsolvable for the
-other. `nvidia-cudnn-cu13` stays pinned only because both builds agree on it.
+The `ml` group deliberately does **not** pin `nvidia-cublas`,
+`nvidia-cuda-nvrtc` or `nvidia-nvjitlink`. `torch` pulls `cuda-toolkit`, and the
+two `torch` entries resolve to different `cuda-toolkit` versions (13.2.2 for the
+`+cu132` build, 13.0.3 for the plain PyPI build macOS selects), which require
+different `nvidia-*` versions. Pinning for one branch makes the lock unsolvable
+for the other. `nvidia-cudnn-cu13` stays pinned only because both builds agree
+on it.
 
-PyAV is capped below 19: faster-whisper 1.2.1 still passes an `av.open`
-argument that PyAV 19 removed. Lift the cap once faster-whisper supports it.
+PyAV is capped below 19: faster-whisper 1.2.1 still passes an `av.open` argument
+that PyAV 19 removed. Lift the cap once faster-whisper supports it.
 
 pip and Poetry themselves are installed from the hash-locked
-`bootstrap-requirements.txt` (`pip install --require-hashes --only-binary=:all:`)
-by both installers and CI; regenerate it with the command in its header.
+`bootstrap-requirements.txt`
+(`pip install --require-hashes --only-binary=:all:`) by both installers and CI;
+regenerate it with the command in its header.
 
 Dependency markers carry only `platform_system`. `requires-python` already pins
 3.12, so repeating `python_version` / `implementation_name` on every entry only
@@ -455,9 +456,9 @@ Static analysis is additionally reported to
 Analysis settings live in `sonar-project.properties`; the CI job reuses the
 `coverage.xml` produced by the test stage rather than re-running the suite.
 
-The scan runs in CI only — it needs the `SONAR_TOKEN` repository secret, and it is
-skipped for pull requests from forks, where secrets are unavailable. The quality
-gate blocks the build on failure.
+The scan runs in CI only — it needs the `SONAR_TOKEN` repository secret, and it
+is skipped for pull requests from forks, where secrets are unavailable. The
+quality gate blocks the build on failure.
 
 To scan locally, export a token from **My Account → Security** on sonarcloud.io:
 
@@ -525,21 +526,24 @@ The AI models are downloaded from Hugging Face on first use; this repository
 does not redistribute any model weights.
 
 - **Faster-Whisper / OpenAI Whisper** (`large-v3`): MIT licence.
-- **NVIDIA Canary-1B-v2** ([`nvidia/canary-1b-v2`](https://huggingface.co/nvidia/canary-1b-v2)):
-  © NVIDIA Corporation, licensed under
-  [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). Used unmodified
-  for inference.
+- **NVIDIA Canary-1B-v2**
+  ([`nvidia/canary-1b-v2`](https://huggingface.co/nvidia/canary-1b-v2)): ©
+  NVIDIA Corporation, licensed under
+  [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). Used unmodified for
+  inference.
 - **NVIDIA Parakeet-TDT-0.6B-v3**
   ([`nvidia/parakeet-tdt-0.6b-v3`](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)):
   © NVIDIA Corporation, licensed under
-  [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). Used unmodified
-  for inference.
+  [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). Used unmodified for
+  inference.
 
-Anyone redistributing the NVIDIA checkpoints themselves must keep the
-CC-BY-4.0 attribution above.
+Anyone redistributing the NVIDIA checkpoints themselves must keep the CC-BY-4.0
+attribution above.
 
-## Optional Better Stack observability
+## Better Stack observability
 
-Enable private error reporting and structured processing analytics with environment
-variables. Telemetry is off by default; offline subtitle generation is unchanged.
-See [setup, metrics and delivery limits](docs/observability.md).
+Official release bundles send private error reports and structured processing
+analytics automatically. Set `ASG_TELEMETRY=0` before launch to opt out of both
+exporters. Offline subtitle generation is unchanged. Source installs and custom
+destinations use environment settings. See
+[setup, metrics and delivery limits](docs/observability.md).
