@@ -3,6 +3,9 @@
 import json
 import logging
 import os
+import subprocess
+import sys
+import textwrap
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -149,6 +152,38 @@ class TelemetryTests(unittest.TestCase):
         telemetry.stop()
         handler.close.assert_called_once()
         self.assertEqual(telemetry._STATE, {})
+
+    def test_log_worker_detached_even_when_flush_fails(self):
+        handler = MagicMock()
+        worker = handler.flush_thread
+        worker.flush.side_effect = RuntimeError("offline")
+        with self.assertRaises(RuntimeError):
+            telemetry._stop_log_worker(handler)
+        self.assertFalse(worker.should_run)
+        self.assertIsNone(handler.flush_thread)
+        telemetry._stop_log_worker(handler)
+
+    def test_retrying_sdk_worker_cannot_hold_process_open(self):
+        script = textwrap.dedent("""
+            import os
+            from types import SimpleNamespace
+            from unittest.mock import patch
+            from modules.runtime import telemetry
+            os.environ.update(
+                ASG_TELEMETRY="1",
+                ASG_BETTER_STACK_DSN="",
+                ASG_BETTER_STACK_SOURCE_TOKEN="fake",
+                ASG_BETTER_STACK_LOGS_URL="https://x.betterstackdata.com",
+            )
+            with patch("logtail.uploader.Uploader.__call__", return_value=SimpleNamespace(status_code=500)):
+                telemetry.start()
+                worker = telemetry._STATE["handler"].flush_thread
+                print(worker.daemon)
+                telemetry.stop()
+                print(worker.should_run)
+            """)
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=8, check=True)
+        self.assertEqual(result.stdout.strip().splitlines(), ["True", "False"])
 
     def test_span_restores_context_and_reraises(self):
         self.enable()

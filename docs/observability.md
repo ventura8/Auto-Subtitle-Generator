@@ -62,10 +62,14 @@ local variables, default PII and tracing are disabled. The official Logtail
 handler uses a separate context, a 100-record queue, nonblocking overflow,
 two-second HTTP timeouts and a two-second flush deadline. The error SDK also has
 a 100-event queue and a two-second shutdown timeout. Both close in `finally`,
-including on normal worker exits and Ctrl+C. Exporter failures produce a generic
-local notice and cannot replace a pipeline result. There is no durable spool:
-offline runs, full queues or forced shutdown can lose telemetry. Rate limits are
-per process, not billing caps.
+including normal worker exits and Python-handled Ctrl+C. The Logtail retry
+worker is a daemon; shutdown requests a bounded drain and detaches it, so HTTP
+retry backoff cannot hold the process open or trigger a second logging drain.
+Native Windows console termination calls `os._exit` and bypasses Python cleanup,
+so Ctrl+C/close/logoff on that path can lose pending telemetry. Exporter
+failures produce a generic local notice and cannot replace a pipeline result.
+There is no durable spool: offline runs, full queues or forced shutdown can lose
+telemetry. Rate limits are per process, not billing caps.
 
 Before relying on a deployment, send a synthetic error and a structured event
 with its credentials, then independently verify Errors and Logs arrival. Check

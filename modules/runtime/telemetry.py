@@ -95,7 +95,7 @@ def _start_logs() -> None:
     host = _endpoint(os.environ.get("ASG_BETTER_STACK_LOGS_URL", ""))
     logtail = importlib.import_module("logtail")
     handler_type = logtail.LogtailHandler
-    _STATE["handler"] = handler_type(
+    handler = handler_type(
         context=logtail.LogtailContext(),
         source_token=token,
         host=host,
@@ -105,6 +105,17 @@ def _start_logs() -> None:
         flush_timeout=2,
         flush_interval=1,
     )
+    _start_log_worker(handler)
+    _STATE["handler"] = handler
+
+
+def _start_log_worker(handler: Any) -> None:
+    """Make the SDK retry worker a daemon before its first record or thread start."""
+    worker_type = importlib.import_module("logtail.flusher").FlushWorker
+    worker = worker_type(handler.uploader, handler.pipe, handler.buffer_capacity, handler.flush_interval, handler.check_interval)
+    worker.daemon = True
+    handler.flush_thread = worker
+    worker.start()
 
 
 def start(role: str = "pipeline") -> None:
@@ -260,7 +271,7 @@ def report_log(level: str) -> None:
 
 
 def stop() -> None:
-    """Drain both bounded queues on normal exits, failures and Ctrl+C."""
+    """Drain bounded queues on Python exits; native Windows termination bypasses this."""
     if not _STATE:
         return
     event("session_finished", elapsed_seconds=time.monotonic() - _STATE["started"])
@@ -274,9 +285,23 @@ def _close(key: str) -> None:
     target = _STATE.get(key)
     if target is not None:
         try:
+            if key == "handler":
+                _stop_log_worker(target)
             target.close()
         except _EXPORT_ERRORS:
             _notice()
+
+
+def _stop_log_worker(handler: Any) -> None:
+    """Bound the drain and detach retries so logging shutdown cannot wait again."""
+    worker = handler.flush_thread
+    if worker is None:
+        return
+    try:
+        worker.flush(timeout=2)
+    finally:
+        worker.should_run = False
+        handler.flush_thread = None
 
 
 @contextlib.contextmanager

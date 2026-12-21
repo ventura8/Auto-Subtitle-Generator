@@ -80,7 +80,8 @@ Architecture Review:
 ## Observability boundary
 
 Use `modules/runtime/telemetry.py` for opt-in Better Stack reporting. Only fixed
-events, numeric measurements and sanitized exception code locations may leave
-the process. Both main and isolated-worker entrypoints own bounded exporter
-shutdown. Keep successful jobs out of Errors and preserve offline operation. See
-`docs/observability.md`.
+events, numeric measurements, sanitized exception code locations and approved
+metadata (release, stage, role, environment, run ID and exception class) may
+leave the process. Both main and isolated-worker entrypoints own bounded
+exporter shutdown. Keep successful jobs out of Errors and preserve offline
+operation. See `docs/observability.md`.
