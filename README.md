@@ -62,20 +62,25 @@ graph TD
 The system automatically selects one of the following profiles based on your
 detected VRAM:
 
-| Profile | VRAM Trigger | NLLB Batch Size | Compute Precision | Target GPU | |
-:--- | :--- | :---: | :---: | :--- | | **ULTRA** | 22 GB+ | 32 (Max) | `float16`
-| RTX 3090 / 4090 / 5090 | | **HIGH** | 15 GB+ | 16 (Max) | `float16` | RTX 4080
-/ 5080 | | **MID** | 10 GB+ | 8 (Max) | `float16` | RTX 3080 / 4070 | | **LOW**
-| < 10 GB | 4 (Max) | `int8_float16` | RTX 3060 / 2060 | | **CPU** | N/A | 1 |
-`int8` | No GPU Found |
+- **ULTRA:** 22 GB+ VRAM; NLLB batch 32 maximum; `float16`; RTX 3090 / 4090 / 5090.
+
+- **HIGH:** 15 GB+ VRAM; NLLB batch 16 maximum; `float16`; RTX 4080 / 5080.
+
+- **MID:** 10 GB+ VRAM; NLLB batch 8 maximum; `float16`; RTX 3080 / 4070.
+
+- **LOW:** below 10 GB VRAM; NLLB batch 4 maximum; `int8_float16`; RTX 3060 / 2060.
+
+- **CPU:** no GPU found; NLLB batch 1; `int8`.
 
 - **ULTRA (RTX 5090 - 32GB VRAM):**
+
   - **High-Fidelity Transcription:** Uses Sequential Whisper with Tuned VAD for
     100% start-of-video accuracy.
   - **Massive Translation Parallelism:** Uses Dynamic Batching (up to 64) for
     NLLB to translate 30+ languages in seconds.
   - **Full CPU Power:** Utilizes all available threads (e.g., 32 threads on
     Ryzen 9950X3D) for FFmpeg operations.
+
 - **CPU Fallback:** Seamlessly switches to CPU-only inference if no GPU is
   found.
 
@@ -373,11 +378,11 @@ defined in `config.yaml`.
 
 Command-line options:
 
-| Option | Meaning | | :--- | :--- | | `--lang ro` | Force the source language
-(skips language detection). | | `--prompt "..."` | Custom initial prompt for
-Whisper. | | `--cpu` | Force CPU-only inference. | | `--asr ENGINE` | `whisper`,
-`canary`, `parakeet`, `auto`; overrides config. | | `--version` | Print the
-version and exit. |
+- `--lang ro`: Force the source language (skips language detection).
+- `--prompt "..."`: Custom initial prompt for Whisper.
+- `--cpu`: Force CPU-only inference.
+- `--asr ENGINE`: `whisper`, `canary`, `parakeet`, `auto`; overrides config.
+- `--version`: Print the version and exit.
 
 The script will produce:
 

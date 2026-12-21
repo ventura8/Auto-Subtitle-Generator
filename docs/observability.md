@@ -57,6 +57,13 @@ dependency, invalid value or unexpected failure). Arbitrary exception text never
 becomes a tag. Reports are limited to one per group per minute and 50 distinct
 groups per process session.
 
+The hosted ASG Errors application also removes `.user` during ingestion with
+`del(.user)`, appended after the existing exception-grouping transformation.
+This prevents Better Stack's ingestion enrichment from retaining a client IP in
+the stored exception. Its application-log transformation removes `.user` too.
+A fresh synthetic exception verified that the stored event has no user field.
+These transformations apply to new events, not historical records.
+
 Logs contain fixed event names (`session_started`, `session_finished`,
 `stage_finished`, `file_finished`, `log_warning`, `log_error`) and allowlisted
 numeric values: `elapsed_seconds`, `media_seconds`, `succeeded`, `failed`,
@@ -129,5 +136,6 @@ threshold is inferred from synthetic performance measurements; choose
 operational thresholds after collecting representative production runs.
 
 The local ignored `.env` contains this checkout's ingestion configuration. It is
-not part of releases and must be exported explicitly before a run. Published
-packages never contain ingestion tokens or management credentials.
+not part of releases and must be exported explicitly for source checkouts.
+Official bundles contain generated ingestion-only settings as described above;
+management credentials are never included.
