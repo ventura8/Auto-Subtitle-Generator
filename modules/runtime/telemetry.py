@@ -1,4 +1,4 @@
-"""Opt-in Better Stack telemetry with explicit, content-free payloads.
+"""Default-on Better Stack telemetry with explicit, content-free payloads.
 
 Only this module constructs remote records. Local log messages, exception
 messages, traceback source lines and locals never cross this boundary.
@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import importlib
+import json
 import logging
 import os
 import sys
@@ -18,6 +19,7 @@ import traceback
 import uuid
 from collections.abc import Callable, Iterator
 from contextvars import ContextVar
+from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 from urllib.parse import urlsplit
 
@@ -51,9 +53,26 @@ def _notice() -> None:
         pass
 
 
+def _start_destinations() -> None:
+    """Load ingestion-only settings supplied by the release build, never user data."""
+    path = Path(__file__).with_name("telemetry_destinations.json")
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return
+    if not isinstance(values, dict):
+        raise ValueError("Invalid packaged telemetry destinations")
+    _STATE["destinations"] = {key: value for key, value in values.items() if isinstance(value, str)}
+
+
+def _destination(name: str) -> str:
+    """Environment settings override bundled destinations, including empty values."""
+    return os.environ.get(name, _STATE.get("destinations", {}).get(name, ""))
+
+
 def _start_errors() -> None:
     """Use a dedicated SDK client, with no automatic integrations or ambient scope."""
-    dsn = os.environ.get("ASG_BETTER_STACK_DSN", "")
+    dsn = _destination("ASG_BETTER_STACK_DSN")
     if not dsn:
         return
     sdk = importlib.import_module("sentry_sdk")
@@ -89,10 +108,10 @@ def _start_errors() -> None:
 
 def _start_logs() -> None:
     """Use a bounded nonblocking official handler isolated from root logging."""
-    token = os.environ.get("ASG_BETTER_STACK_SOURCE_TOKEN", "")
+    token = _destination("ASG_BETTER_STACK_SOURCE_TOKEN")
     if not token:
         return
-    host = _endpoint(os.environ.get("ASG_BETTER_STACK_LOGS_URL", ""))
+    host = _endpoint(_destination("ASG_BETTER_STACK_LOGS_URL"))
     logtail = importlib.import_module("logtail")
     handler_type = logtail.LogtailHandler
     handler = handler_type(
@@ -119,11 +138,11 @@ def _start_log_worker(handler: Any) -> None:
 
 
 def start(role: str = "pipeline") -> None:
-    """Start once per process, only with explicit opt-in; credential channels are independent."""
-    if _STATE or os.environ.get("ASG_TELEMETRY", "").lower() not in {"1", "true", "yes"}:
+    """Start once per process unless explicitly disabled; credential channels are independent."""
+    if _STATE or os.environ.get("ASG_TELEMETRY", "").strip().lower() in {"0", "false", "no", "off"}:
         return
     _STATE.update(run_id=uuid.uuid4().hex, role=_safe_stage(role), seen={}, started=time.monotonic())
-    for starter in (_start_errors, _start_logs):
+    for starter in (_start_destinations, _start_errors, _start_logs):
         try:
             starter()
         except _EXPORT_ERRORS:

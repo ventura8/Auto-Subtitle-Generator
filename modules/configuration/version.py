@@ -10,7 +10,7 @@ import importlib.metadata
 import tomllib
 from pathlib import Path
 
-_FALLBACK_VERSION = "1.4.0"
+_FALLBACK_VERSION = "1.4.1"
 _PACKAGE_NAME = "auto-subtitle-generator"
 
 

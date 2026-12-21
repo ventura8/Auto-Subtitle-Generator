@@ -504,16 +504,19 @@ ______________________________________________________________________
 ## Better Stack telemetry contract
 
 `modules/runtime/telemetry.py` is the only remote payload boundary. Keep
-telemetry opt-in through `ASG_TELEMETRY`; never forward local free-text logs,
-exception messages, source lines, locals, media, transcripts, prompts or full
-paths. Errors and Logs have separate environment credentials and independent
-bounded exporters. Keep stage names/events allowlisted and measurements numeric.
-Wrap both executable entrypoints with the session lifecycle so workers attempt a
-bounded drain on Python exits. Logtail workers must be daemonized before
-starting and detached after the drain; SDK retry sleeps must never hold a
-translation child open. Native Windows console termination bypasses Python
-cleanup. Never send success events to Errors. Preserve the dedicated per-file
-coverage gate. See [observability](docs/observability.md) for the full contract
-and sibling-project lessons. The canonical PowerShell gate supports native
-Windows and POSIX venvs and bootstraps Poetry only through the hash-locked
-requirements.
+telemetry enabled by default; `ASG_TELEMETRY=0`, `false`, `no` or `off` disables
+both exporters before SDK imports; never forward local free-text logs, exception
+messages, source lines, locals, media, transcripts, prompts or full paths.
+Official release bundles carry ingestion-only settings injected from GitHub
+Actions secrets; never commit them or ship management API tokens. Environment
+settings override bundled destinations, including empty values to disable a
+channel. Errors and Logs have independent bounded exporters. Keep stage
+names/events allowlisted and measurements numeric. Wrap both executable
+entrypoints with the session lifecycle so workers attempt a bounded drain on
+Python exits. Logtail workers must be daemonized before starting and detached
+after the drain; SDK retry sleeps must never hold a translation child open.
+Native Windows console termination bypasses Python cleanup. Never send success
+events to Errors. Preserve the dedicated per-file coverage gate. See
+[observability](docs/observability.md) for the full contract and sibling-project
+lessons. The canonical PowerShell gate supports native Windows and POSIX venvs
+and bootstraps Poetry only through the hash-locked requirements.

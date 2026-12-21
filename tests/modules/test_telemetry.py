@@ -27,6 +27,11 @@ class TelemetryTests(unittest.TestCase):
         telemetry._STATE.update(client=MagicMock(), handler=MagicMock(), started=0, seen={})
 
     def test_disabled_does_not_import_or_send(self):
+        for value in ("0", "false", "no", "off", " FALSE ", "OFF"):
+            with self.subTest(value=value), patch.dict(os.environ, ASG_TELEMETRY=value):
+                self._verify_disabled()
+
+    def _verify_disabled(self):
         with patch.object(telemetry.importlib, "import_module") as importer:
             telemetry.start()
             telemetry.event("session_started")
@@ -34,6 +39,13 @@ class TelemetryTests(unittest.TestCase):
             telemetry.stop()
         importer.assert_not_called()
         self.assertEqual(telemetry._STATE, {})
+
+    def test_default_starts_exporters_without_enable_flag(self):
+        with patch.object(telemetry, "_start_errors") as errors, patch.object(telemetry, "_start_logs") as logs:
+            telemetry.start()
+        errors.assert_called_once()
+        logs.assert_called_once()
+        self.assertEqual(len(telemetry._STATE["run_id"]), 32)
 
     def test_start_independent_exporters_and_idempotence(self):
         os.environ["ASG_TELEMETRY"] = "true"
@@ -44,11 +56,34 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(len(telemetry._STATE["run_id"]), 32)
 
     def test_no_credentials_starts_no_exporters(self):
-        os.environ["ASG_TELEMETRY"] = "1"
         telemetry.start()
         self.assertNotIn("client", telemetry._STATE)
         self.assertNotIn("handler", telemetry._STATE)
         telemetry.stop()
+
+    def test_packaged_destinations_and_environment_overrides(self):
+        settings = {"ASG_BETTER_STACK_DSN": "https://public@x.betterstackdata.com/1", "invalid": 12}
+        with patch.object(telemetry.Path, "read_text", return_value=json.dumps(settings)):
+            telemetry._start_destinations()
+        self.assertEqual(telemetry._destination("ASG_BETTER_STACK_DSN"), settings["ASG_BETTER_STACK_DSN"])
+        self.assertNotIn("invalid", telemetry._STATE["destinations"])
+        os.environ["ASG_BETTER_STACK_DSN"] = "override"
+        self.assertEqual(telemetry._destination("ASG_BETTER_STACK_DSN"), "override")
+        os.environ["ASG_BETTER_STACK_DSN"] = ""
+        self.assertEqual(telemetry._destination("ASG_BETTER_STACK_DSN"), "")
+
+    def test_invalid_packaged_destinations_do_not_block_processing(self):
+        with patch.object(telemetry.Path, "read_text", return_value="[]"), patch.object(telemetry, "_notice") as notice:
+            telemetry.start()
+        notice.assert_called_once()
+        self.assertNotIn("destinations", telemetry._STATE)
+        telemetry.stop()
+
+    def test_opt_out_does_not_read_packaged_settings(self):
+        os.environ["ASG_TELEMETRY"] = "off"
+        with patch.object(telemetry.Path, "read_text") as read:
+            telemetry.start()
+        read.assert_not_called()
 
     def test_endpoints_refuse_http_and_non_better_stack(self):
         for endpoint in (
@@ -170,7 +205,6 @@ class TelemetryTests(unittest.TestCase):
             from unittest.mock import patch
             from modules.runtime import telemetry
             os.environ.update(
-                ASG_TELEMETRY="1",
                 ASG_BETTER_STACK_DSN="",
                 ASG_BETTER_STACK_SOURCE_TOKEN="fake",
                 ASG_BETTER_STACK_LOGS_URL="https://x.betterstackdata.com",

@@ -73,3 +73,5 @@ sanitized*.txt
 *.source_lang.txt
 ffmpeg.zip
 start.bat
+# Ingestion settings injected into release bundles from GitHub Actions secrets
+/modules/runtime/telemetry_destinations.json
