@@ -14,6 +14,7 @@ from typing import Any
 from ..configuration import config
 from ..configuration.version import __version__
 from ..media.hardware_utils import get_cpu_name
+from . import telemetry
 
 # Track active subprocesses for cleanup
 active_subprocesses: list[subprocess.Popen[Any]] = []
@@ -200,6 +201,7 @@ def setup_signal_handlers():
 
 def log(message, level="INFO", to_console=True):
     """Logs a message to both console and log file."""
+    telemetry.report_log(level)
     timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
 
     entry = f"[{timestamp}] [{level}] {message}"

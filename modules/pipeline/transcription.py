@@ -16,6 +16,7 @@ from modules.asr.languages import fold_romanian_diacritics, normalize_iso639_1
 from modules.configuration import asr_settings, config
 from modules.media import audio_stage, ffmpeg_utils
 from modules.models import OPTIMIZER, Segment, apply_dynamic_asr_batch, asr_gpu_shortfall, log_vram
+from modules.runtime import telemetry
 from modules.runtime.optional_imports import load_optional_torch
 from modules.safe_io import copy_file_into, reject_symlink
 from modules.utils import log
@@ -520,6 +521,7 @@ def _with_folded_text(segment):
     return segment if folded == segment.text else Segment(segment.start, segment.end, folded)
 
 
+@telemetry.stage("transcription")
 def transcribe_video_audio(video_path, model_mgr, forced_lang=None, forced_prompt=None):
     """Transcribe the video (or its vocal track) with the configured ASR engine.
 
