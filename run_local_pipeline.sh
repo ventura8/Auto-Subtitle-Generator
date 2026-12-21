@@ -111,6 +111,7 @@ coverage_files=(
     "modules/pipeline/translation.py"
     "modules/utils.py"
     "modules/workdir.py"
+    "modules/runtime/telemetry.py"
     "modules/asr/audio_source.py"
     "modules/asr/canary.py"
     "modules/asr/common.py"

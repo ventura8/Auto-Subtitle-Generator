@@ -537,3 +537,9 @@ does not redistribute any model weights.
 
 Anyone redistributing the NVIDIA checkpoints themselves must keep the
 CC-BY-4.0 attribution above.
+
+## Optional Better Stack observability
+
+Enable private error reporting and structured processing analytics with environment
+variables. Telemetry is off by default; offline subtitle generation is unchanged.
+See [setup, metrics and delivery limits](docs/observability.md).

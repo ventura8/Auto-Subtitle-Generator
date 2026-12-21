@@ -6,7 +6,10 @@ $InformationPreference = "Continue"
 
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $repoRoot
-$VenvPy = "$repoRoot\.venv\Scripts\python.exe"
+$VenvPy = Join-Path $repoRoot ".venv/Scripts/python.exe"
+if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
+    $VenvPy = Join-Path $repoRoot ".venv/bin/python"
+}
 
 if (-not (Test-Path $VenvPy)) {
     throw "Virtual environment interpreter not found at $VenvPy. Run install_dependencies.ps1 first."
@@ -269,7 +272,7 @@ function Initialize-Poetry {
     }
     catch {
         Write-Information "Poetry was not found. Installing Poetry..."
-        Invoke-CheckedCommand $VenvPy @("-m", "pip", "install", "poetry")
+        Invoke-CheckedCommand $VenvPy @("-m", "pip", "install", "--require-hashes", "--only-binary=:all:", "-r", "bootstrap-requirements.txt")
         Invoke-PoetryCommand @("--version")
     }
 }
@@ -340,10 +343,10 @@ try {
     }
 
     Invoke-Step "Run PowerShell lint" {
-        & "$repoRoot\.github\scripts\Invoke-PowerShellLint.ps1" -ScriptPaths @(
-            "$repoRoot\.github\scripts\Invoke-PowerShellLint.ps1",
-            "$repoRoot\install_dependencies.ps1",
-            "$repoRoot\run_local_pipeline.ps1"
+        & (Join-Path $repoRoot ".github/scripts/Invoke-PowerShellLint.ps1") -ScriptPaths @(
+            (Join-Path $repoRoot ".github/scripts/Invoke-PowerShellLint.ps1"),
+            (Join-Path $repoRoot "install_dependencies.ps1"),
+            (Join-Path $repoRoot "run_local_pipeline.ps1")
         ) -MaxCyclomaticComplexity 9 -MaxNestingDepth 4
     }
 
@@ -545,6 +548,7 @@ try {
             "modules/pipeline/translation.py",
             "modules/utils.py",
             "modules/workdir.py",
+            "modules/runtime/telemetry.py",
             "modules/asr/audio_source.py",
             "modules/asr/canary.py",
             "modules/asr/common.py",

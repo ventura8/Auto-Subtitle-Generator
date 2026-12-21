@@ -12,6 +12,7 @@ from modules import utils, workdir
 from modules.configuration import config
 from modules.held_dir import HeldDirectory
 from modules.models import OPTIMIZER, ModelManager, apply_dynamic_translation_batch
+from modules.runtime import telemetry
 from modules.runtime.optional_imports import load_optional_torch
 from modules.safe_io import atomic_text_writer
 from modules.utils import log
@@ -670,6 +671,7 @@ def _run_legacy_mode():
     return run_translation_worker(input_file, output_file, src_lang, tgt_lang, batch_size, lang_label, prefix_str)
 
 
+@telemetry.session("translation_worker")
 def main():
     """CLI entrypoint for isolated translation worker."""
     try:
@@ -690,6 +692,7 @@ def main():
         _run_legacy_mode()
 
     except MAIN_FATAL_ERROR_TYPES as e:
+        telemetry.capture(e)
         log(f"[Isolation] FATAL ERROR: {e}")
         traceback.print_exc()
         sys.exit(1)

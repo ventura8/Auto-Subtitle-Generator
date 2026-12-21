@@ -260,6 +260,7 @@ jobs:
           poetry run coverage report --include=modules/pipeline/translation.py --fail-under=90 -m
           poetry run coverage report --include=modules/utils.py --fail-under=90 -m
           poetry run coverage report --include=modules/workdir.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/telemetry.py --fail-under=90 -m
           poetry run coverage report --include=modules/asr/audio_source.py --fail-under=90 -m
           poetry run coverage report --include=modules/asr/canary.py --fail-under=90 -m
           poetry run coverage report --include=modules/asr/common.py --fail-under=90 -m

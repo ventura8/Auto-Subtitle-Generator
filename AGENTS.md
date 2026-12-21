@@ -59,6 +59,7 @@ ______________________________________________________________________
   - `modules/pipeline/translation.py`
   - `modules/utils.py`
   - `modules/workdir.py`
+  - `modules/runtime/telemetry.py`
   - `modules/asr/audio_source.py`
   - `modules/asr/canary.py`
   - `modules/asr/common.py`
@@ -484,3 +485,16 @@ ______________________________________________________________________
 - [`.github/instructions/powershell.instructions.md`](.github/instructions/powershell.instructions.md)
 - [`.github/instructions/architecture.instructions.md`](.github/instructions/architecture.instructions.md)
 - [`.github/instructions/setup.instructions.md`](.github/instructions/setup.instructions.md)
+
+## Better Stack telemetry contract
+
+`modules/runtime/telemetry.py` is the only remote payload boundary. Keep telemetry
+opt-in through `ASG_TELEMETRY`; never forward local free-text logs, exception
+messages, source lines, locals, media, transcripts, prompts or full paths. Errors
+and Logs have separate environment credentials and independent bounded exporters.
+Keep stage names/events allowlisted and measurements numeric. Wrap both executable
+entrypoints with the session lifecycle so workers drain on exit. Never send
+success events to Errors. Preserve the dedicated per-file coverage gate.
+See [observability](docs/observability.md) for the full contract and sibling-project
+lessons. The canonical PowerShell gate supports native Windows and POSIX venvs
+and bootstraps Poetry only through the hash-locked requirements.

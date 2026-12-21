@@ -31,7 +31,7 @@ from modules.media.input_binding import bind_input, is_link, media_source, set_i
 from modules.models import OPTIMIZER, ModelManager
 from modules.pipeline.transcription import transcribe_video_audio
 from modules.pipeline.translation import translate_segments
-from modules.runtime import nvidia_paths
+from modules.runtime import nvidia_paths, telemetry
 from modules.runtime.bootstrap import bootstrap_cpu_env, force_cpu_only_env
 from modules.safe_io import atomic_text_writer
 from modules.subtitles.discovery import find_existing_srt_languages, is_usable_language, prioritize_recorded_language
@@ -141,6 +141,7 @@ def _init_whisper_and_separator(step, total_steps):
     return step
 
 
+@telemetry.stage("initialization")
 def init_ai_engine():
     """Lazily loads all AI dependencies with a progress indicator."""
     if _get_torch_module() is not None:
@@ -270,6 +271,7 @@ def _get_output_filenames(video_path, folder, forced_lang):
     return final_output, srt_path, base_name
 
 
+@telemetry.stage("mux")
 def embed_subtitles(video_path, srt_files, src_lang=None):
     """Embeds all subtitle tracks into the video container using FFmpeg."""
     if not srt_files:
@@ -484,6 +486,7 @@ def _clear_cuda_cache_if_available():
         torch_module.cuda.empty_cache()
 
 
+@telemetry.stage("translation")
 def _run_translation_step(segments, src_lang, model_mgr, pipeline_context):
     """Run translation stage and return True when it completes successfully."""
     target = {
@@ -536,6 +539,7 @@ def _process_video_pipeline(video_path, model_mgr, pipeline_context):
     return segments, src_lang, finalized_output_path
 
 
+@telemetry.stage("file")
 def process_video(video_path, model_mgr, forced_lang=None, forced_prompt=None):
     """Orchestrates the full processing pipeline for a single video."""
     config.load_config(OPTIMIZER, log)
@@ -643,6 +647,7 @@ def _process_batch_video(video_path, index, total_files, process_context):
         elapsed_seconds = time.time() - start_time
         # A rejected input is never probed, not even for the summary line.
         summary_message, media_seconds, item_stats = utils.build_file_summary(video_path, elapsed_seconds, status, probe=bound is not None)
+    telemetry.event("file_finished", elapsed_seconds=elapsed_seconds, media_seconds=media_seconds, **{status: 1})
     log(summary_message, "INFO")
     return status, media_seconds, item_stats
 
@@ -692,6 +697,7 @@ def _show_startup_banner(args):
     utils.print_banner(models.OPTIMIZER)
 
 
+@telemetry.session("pipeline")
 def main():
     """Initialize environment and process all discovered videos."""
     setup_environment()
