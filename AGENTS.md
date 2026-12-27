@@ -370,6 +370,9 @@ ______________________________________________________________________
      `source_stamp` reads through `stat_input`, recording device, inode, size
      and mtime. An input whose binding was refused is never probed, not even for
      the batch summary (`build_file_summary(probe=False)`).
+   - Compare a path with a root only through `input_binding.is_within`:
+     `os.path.commonpath` raises `ValueError` across Windows drives, and the audio
+     stage under `%TEMP%` is often on another drive than the video.
    - Subtitle sidecars are mux inputs read from the same untrusted folder:
      `_collect_generated_srt_tracks` refuses a linked or invalid source *or*
      translated SRT, and `_bind_mux_inputs` binds each one with `bind_input` and
@@ -402,6 +405,26 @@ ______________________________________________________________________
      right length is reused on resume). Silero VAD runs block by block (600 s
      blocks, spans carried across block edges). **Never** add a stage that
      materialises a whole multi-hour input in RAM without a chunked path.
+
+1. **TranslateGemma** (`modules/translators/translategemma.py`):
+
+   - Load it in **bf16**: Gemma 3 activations overflow fp16. Render every line
+     through the tokenizer's own chat template (one `text` entry with
+     `source_lang_code` / `target_lang_code`), pad on the left, and cut replies
+     at the padded prompt width. **Never** hand-write a prompt string.
+   - One reply becomes one single-line cue: a lead-in ("Here's the
+     translation:") and alternative paragraphs are dropped, and commentary about
+     an unreadable line is replaced by the source text with a warning.
+     `srt_io._cue_text` drops blank lines from every written cue, because one
+     blank line invalidates the whole SRT.
+   - Generation uses a dynamic cache with compilation disabled, and
+     `modules/__init__.py` sets `USE_HUB_KERNELS=NO` before transformers loads:
+     otherwise transformers 5.27 asks the Hub for a kernel per layer and stalls
+     the model load.
+   - It is gated. `config._has_hf_login` accepts `HF_TOKEN` or a stored
+     `hf auth login`; only without both does the app prompt. A failed
+     `local_files_only` retry re-raises the original error, so a missing licence
+     is never reported as a network failure.
 
 1. **Model Download Integrity & Auto-Recovery**:
 

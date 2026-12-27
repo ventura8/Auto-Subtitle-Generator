@@ -273,20 +273,32 @@ class TestModels(unittest.TestCase):
         self.assertIsNone(translator._model)
         self.assertIsNone(translator._tokenizer)
 
+    def test_translategemma_pads_prompts_on_the_left(self):
+        transformers = MagicMock()
+        tokenizer = transformers.AutoTokenizer.from_pretrained.return_value
+        tokenizer.padding_side = "right"
+        with patch("modules.translators.translategemma._import_transformers_module", return_value=transformers):
+            translator = translategemma_backend.TranslateGemmaTranslator({"max_new_tokens": 64})
+
+        self.assertEqual(tokenizer.padding_side, "left")
+        self.assertEqual(translator._runtime_settings, {"max_new_tokens": 64})
+        translator.release()
+        self.assertIsNone(translator._model)
+
     def test_translategemma_translate_batches_in_single_generate_call(self):
         translator = translategemma_backend.TranslateGemmaTranslator.__new__(translategemma_backend.TranslateGemmaTranslator)
         tokenizer = MagicMock()
         model = MagicMock()
 
+        # The second line is shorter, hence left-padded: replies still start at the common width.
         encoded = {
-            "input_ids": MagicMock(),
-            "attention_mask": MagicMock(),
+            "input_ids": [[10, 11, 12, 13], [0, 21, 22, 23]],
+            "attention_mask": [[1, 1, 1, 1], [0, 1, 1, 1]],
         }
-        encoded["attention_mask"].sum.return_value = [4, 4]
-        tokenizer.return_value = encoded
+        tokenizer.apply_chat_template.return_value = encoded
         model.generate.return_value = [
             [10, 11, 12, 13, 100],
-            [20, 21, 22, 23],
+            [0, 21, 22, 23],
         ]
         tokenizer.decode.side_effect = ["hola", ""]
 
@@ -300,11 +312,45 @@ class TestModels(unittest.TestCase):
 
         self.assertEqual(result, ["hola", "world"])
         self.assertEqual(model.generate.call_count, 1)
-        tokenizer.assert_called_once()
+        self.assertTrue(model.generate.call_args.kwargs["disable_compile"])
+        self.assertEqual(model.generate.call_args.kwargs["cache_implementation"], "dynamic")
+        self.assertEqual([call.args[0] for call in tokenizer.decode.call_args_list], [[100], []])
+        conversations = tokenizer.apply_chat_template.call_args.args[0]
+        entry = {"type": "text", "source_lang_code": "en", "target_lang_code": "es", "text": "hello"}
+        self.assertEqual(conversations[0], [{"role": "user", "content": [entry]}])
+        self.assertEqual(len(conversations), 2)
+
+    def test_translategemma_reply_becomes_one_subtitle_line(self):
+        cases = [
+            ("Here's the translation:\n\nHow social democrats operate.", "cum e", "How social democrats operate."),
+            ("First line\nsecond line", "sursa", "First line second line"),
+            ("Main reply.\n\nAlternative reply.", "sursa", "Main reply."),
+            ("He said:\n\nyes", "El a zis:", "He said:"),
+            ("Only a lead-in:", "sursa", "Only a lead-in:"),
+            (" \n\n ", "sursa", "sursa"),
+        ]
+        for reply, source, expected in cases:
+            with self.subTest(reply=reply):
+                self.assertEqual(translategemma_backend._subtitle_text_from_reply(reply, source), expected)
+
+    def test_translategemma_commentary_keeps_the_source_line(self):
+        asked = "Please provide the Romanian text you would like me to translate."
+        cases = [
+            ("1.", asked, "1."),
+            ("Nu ce am treia la", "I'm not sure what you mean. Could you please rephrase your question?", "Nu ce am treia la"),
+            ("Vă rog să ne dați documentele.", "Please provide the documents.", "Please provide the documents."),
+            ("Da.", "Yes, that is right, of course it is.", "Yes, that is right, of course it is."),
+        ]
+        for source, reply, expected in cases:
+            with self.subTest(source=source):
+                tokenizer = MagicMock()
+                tokenizer.decode.return_value = reply
+                result = translategemma_backend._decode_generated_batch(tokenizer, [[1, 2]], [source], 1)
+                self.assertEqual(result, [expected])
 
     def test_build_translategemma_model_kwargs_uses_dtype(self):
         mock_torch = MagicMock()
-        mock_torch.float16 = object()
+        mock_torch.bfloat16 = object()
 
         with (
             patch("modules.translators.translategemma._resolve_hf_token", return_value="token"),
@@ -315,7 +361,7 @@ class TestModels(unittest.TestCase):
 
         self.assertEqual(kwargs["token"], "token")
         self.assertEqual(kwargs["device_map"], "cuda:0")
-        self.assertIs(kwargs["dtype"], mock_torch.float16)
+        self.assertIs(kwargs["dtype"], mock_torch.bfloat16)
         self.assertNotIn("torch_dtype", kwargs)
 
     def test_resolve_hf_token_empty_returns_none(self):
@@ -369,15 +415,6 @@ class TestModels(unittest.TestCase):
     def test_resolve_runtime_settings_invalid_uses_default(self):
         settings = translategemma_backend._resolve_runtime_settings({"max_new_tokens": "invalid"})
         self.assertEqual(settings["max_new_tokens"], 160)
-
-    def test_resolve_prompt_lengths_without_attention_mask_uses_input_ids(self):
-        encoded = {
-            "input_ids": [[1, 2], [3, 4, 5]],
-        }
-
-        lengths = translategemma_backend._resolve_prompt_lengths(encoded)
-
-        self.assertEqual(lengths, [2, 3])
 
     def test_inference_context_without_torch_inference_mode_returns_nullcontext(self):
         mock_torch = MagicMock()

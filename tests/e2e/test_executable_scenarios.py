@@ -15,6 +15,7 @@ Tests compiled executables and entrypoints across all core functional scenarios:
 import argparse
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,26 @@ def generate_synthetic_media(output_path: str, duration: int = 3, tone_hz: int =
         "-shortest",
         output_path,
     ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=DEFAULT_TIMEOUT)
+
+
+def _speech_ffmpeg() -> str:
+    """Return an FFmpeg built with the ``flite`` speech synthesiser, or skip the scenario."""
+    from modules.media.ffmpeg_utils import get_ffmpeg_paths
+
+    for candidate in filter(None, (get_ffmpeg_paths()[0], shutil.which("ffmpeg"))):
+        listing = subprocess.run([candidate, "-hide_banner", "-filters"], capture_output=True, text=True, check=False, timeout=60)
+        if " flite " in listing.stdout:
+            return candidate
+    raise unittest.SkipTest("needs an FFmpeg with the flite filter to synthesise speech")
+
+
+def generate_speech_media(output_path: str) -> None:
+    """Create a short clip with spoken English: VAD rightly reports a plain tone as no speech."""
+    speech = "flite=text='Hello and welcome. This is a short test of the subtitle generator.':voice=slt"
+    video = "testsrc=duration=5:size=320x240:rate=24"
+    codecs = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]
+    cmd = [_speech_ffmpeg(), "-y", "-f", "lavfi", "-i", video, "-f", "lavfi", "-i", speech, *codecs, output_path]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=DEFAULT_TIMEOUT)
 
 
@@ -127,7 +148,7 @@ class ExecutableScenarioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             create_minimal_config(tmp_dir)
             video_path = os.path.join(tmp_dir, "test_clip.mp4")
-            generate_synthetic_media(video_path, duration=2, tone_hz=440)
+            generate_speech_media(video_path)
 
             res = self._exec([video_path, "--cpu", "--lang", "en"], cwd=tmp_dir)
             self.assertEqual(res.returncode, 0, f"Error: {res.stderr}\nStdout: {res.stdout}")
@@ -143,7 +164,7 @@ class ExecutableScenarioTests(unittest.TestCase):
             targets = {"es": {"code": "spa_Latn", "label": "Spanish"}}
             create_minimal_config(tmp_dir, target_languages=targets)
             video_path = os.path.join(tmp_dir, "multilang_test.mp4")
-            generate_synthetic_media(video_path, duration=2, tone_hz=440)
+            generate_speech_media(video_path)
 
             res = self._exec([video_path, "--cpu", "--lang", "en"], cwd=tmp_dir)
             self.assertEqual(res.returncode, 0, f"Error: {res.stderr}\nStdout: {res.stdout}")
@@ -159,7 +180,7 @@ class ExecutableScenarioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             create_minimal_config(tmp_dir)
             video_path = os.path.join(tmp_dir, "prompt_test.mp4")
-            generate_synthetic_media(video_path, duration=3, tone_hz=440)
+            generate_speech_media(video_path)
 
             res = self._exec([video_path, "--cpu", "--lang", "en", "--prompt", "Technical glossary CUDA"], cwd=tmp_dir)
             self.assertEqual(res.returncode, 0, f"Error: {res.stderr}\nStdout: {res.stdout}")
@@ -171,8 +192,8 @@ class ExecutableScenarioTests(unittest.TestCase):
             create_minimal_config(tmp_dir)
             clip1 = os.path.join(tmp_dir, "clip1.mp4")
             clip2 = os.path.join(tmp_dir, "clip2.mkv")
-            generate_synthetic_media(clip1, duration=2, tone_hz=440)
-            generate_synthetic_media(clip2, duration=2, tone_hz=880)
+            generate_speech_media(clip1)
+            generate_speech_media(clip2)
 
             res = self._exec([tmp_dir, "--cpu", "--lang", "en"], cwd=tmp_dir)
             self.assertEqual(res.returncode, 0, f"Error: {res.stderr}\nStdout: {res.stdout}")
@@ -233,7 +254,7 @@ class ExecutableScenarioTests(unittest.TestCase):
             create_minimal_config(tmp_dir)
             complex_name = "My Video & Clip [1998] (Final) #1.mp4"
             video_path = os.path.join(tmp_dir, complex_name)
-            generate_synthetic_media(video_path, duration=2, tone_hz=440)
+            generate_speech_media(video_path)
 
             res = self._exec([video_path, "--cpu", "--lang", "en"], cwd=tmp_dir)
             self.assertEqual(res.returncode, 0, f"Error: {res.stderr}\nStdout: {res.stdout}")

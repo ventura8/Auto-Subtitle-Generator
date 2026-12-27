@@ -9,6 +9,8 @@ from unittest.mock import patch
 from modules.media import audio_stage
 from modules.media.input_binding import InputRefusedError, set_input_root
 
+_MKFIFO = "mkfifo"  # looked up by name: Windows has no such function
+
 
 class AudioStageTests(unittest.TestCase):
     def setUp(self):
@@ -53,10 +55,10 @@ class AudioStageTests(unittest.TestCase):
                 stage.import_file(other)
             self.assertEqual(self._read(first), b"WORK-AUDIO")
 
-    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFOs are POSIX only")
+    @unittest.skipUnless(hasattr(os, _MKFIFO), "FIFOs are POSIX only")
     def test_a_fifo_is_refused_without_blocking(self):
         fifo = os.path.join(self.work_dir, "movie_sepchunk_000.wav")
-        os.mkfifo(fifo)
+        getattr(os, _MKFIFO)(fifo)
         with audio_stage.open_stage() as stage:
             with self.assertRaises(InputRefusedError):
                 stage.import_file(fifo)

@@ -15,6 +15,7 @@ from modules.asr.cues import DEFAULT_LIMITS
 from modules.asr.languages import fold_romanian_diacritics, normalize_iso639_1
 from modules.configuration import asr_settings, config
 from modules.media import audio_stage, ffmpeg_utils
+from modules.media.input_binding import is_within
 from modules.models import OPTIMIZER, Segment, apply_dynamic_asr_batch, asr_gpu_shortfall, log_vram
 from modules.runtime import telemetry
 from modules.runtime.optional_imports import load_optional_torch
@@ -139,17 +140,7 @@ def _resolve_separator_output_path(output_file, scratch_dir):
     a delete elsewhere.
     """
     candidate = output_file if os.path.isabs(output_file) else os.path.join(scratch_dir, output_file)
-    return candidate if _is_within_directory(candidate, scratch_dir) else None
-
-
-def _is_within_directory(candidate, directory):
-    """Return True when ``candidate`` resolves inside ``directory``."""
-    root = os.path.realpath(directory)
-    try:
-        return os.path.commonpath([root, os.path.realpath(candidate)]) == root
-    except ValueError:
-        # Different drives on Windows, or a mix of absolute and relative parts.
-        return False
+    return candidate if is_within(os.path.realpath(candidate), os.path.realpath(scratch_dir)) else None
 
 
 def _move_separator_output(src_path, dst_path):

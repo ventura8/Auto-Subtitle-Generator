@@ -108,6 +108,14 @@ def get_audio_duration(file_path):
         raise
 
 
+# loudnorm divides by the measured loudness, so a digitally silent track comes out as NaN,
+# which Audio-Separator and the ASR models reject. aeval turns every NaN back into silence.
+_CLEAN_AUDIO_FILTER = (
+    "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000,aformat=channel_layouts=mono,"
+    "aeval=exprs=if(isnan(val(0))\\,0\\,val(0)):channel_layout=same"
+)
+
+
 def extract_clean_audio(video_path):
     """Extracts audio from video, normalizes volume, and returns WAV path.
 
@@ -144,7 +152,7 @@ def extract_clean_audio(video_path):
                 "-c:a",
                 "pcm_f32le",
                 "-af",
-                "loudnorm=I=-16:TP=-1.5:LRA=11",
+                _CLEAN_AUDIO_FILTER,
                 # A plain RIFF WAV caps at 4 GB (about 17 h at this format); RF64 lifts that.
                 "-rf64",
                 "auto",

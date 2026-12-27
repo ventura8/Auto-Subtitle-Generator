@@ -17,7 +17,9 @@ class TelemetryTests(unittest.TestCase):
 
     def setUp(self):
         telemetry._STATE.clear()
-        self.environment = patch.dict(os.environ, {}, clear=True)
+        # Child interpreters need SYSTEMROOT on Windows: without it Winsock cannot load.
+        system = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}
+        self.environment = patch.dict(os.environ, system, clear=True)
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.addCleanup(telemetry._STATE.clear)
@@ -221,9 +223,15 @@ class TelemetryTests(unittest.TestCase):
 
     def test_span_restores_context_and_reraises(self):
         self.enable()
-        with self.assertRaises(ValueError), telemetry.span("translation"):
-            self.assertEqual(telemetry._STAGE.get(), "translation")
-            raise ValueError("private")
+        seen = []
+
+        def fail_inside_span():
+            with telemetry.span("translation"):
+                seen.append(telemetry._STAGE.get())
+                raise ValueError("private")
+
+        self.assertRaises(ValueError, fail_inside_span)
+        self.assertEqual(seen, ["translation"])
         self.assertEqual(telemetry._STAGE.get(), "pipeline")
         telemetry._STATE["client"].capture_event.assert_called_once()
         self.assertEqual(telemetry._safe_stage("private"), "pipeline")

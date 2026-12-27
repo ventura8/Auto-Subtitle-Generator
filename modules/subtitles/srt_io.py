@@ -25,6 +25,11 @@ def save_translated_srt(segments, translated_lines, path, scratch_dir=None):
     _write_srt_segments_atomically(translated_segments, path, scratch_dir)
 
 
+def _cue_text(text):
+    """Drop blank lines from cue text: a blank line ends the cue and corrupts the file."""
+    return "\n".join(line for line in str(text).splitlines() if line.strip())
+
+
 def _write_srt_segments_atomically(segments, path, scratch_dir=None):
     """Write SRT cues to an unpredictable temp path and atomically promote to destination."""
 
@@ -32,7 +37,7 @@ def _write_srt_segments_atomically(segments, path, scratch_dir=None):
         for idx, segment in enumerate(segments, start=1):
             file_handle.write(f"{idx}\n")
             file_handle.write(f"{format_timestamp(segment.start)} --> {format_timestamp(segment.end)}\n")
-            file_handle.write(f"{segment.text}\n\n")
+            file_handle.write(f"{_cue_text(segment.text)}\n\n")
 
 
 def _build_translated_segments(segments, translated_lines):

@@ -110,6 +110,11 @@ class TestCoverageConfig(unittest.TestCase):
         config._load_translation_engine({}, logger)
         self.assertEqual(config.TRANSLATOR_ENGINE, original_engine)
 
+    def test_empty_target_languages_mapping_means_transcription_only(self):
+        with patch.dict(config.TARGET_LANGUAGES, {"es": {"code": "spa_Latn"}}, clear=True):
+            config._load_target_languages({}, MagicMock())
+            self.assertEqual(config.TARGET_LANGUAGES, {})
+
     def test_load_target_languages_none_clears_existing_languages(self):
         logger = MagicMock()
         with patch.object(config, "TARGET_LANGUAGES", {"de": {"code": "deu_Latn", "label": "German"}}):
@@ -203,6 +208,7 @@ class TestCoverageConfig(unittest.TestCase):
             patch("sys.stdin.isatty", return_value=True),
             patch.dict("os.environ", {}, clear=False),
             patch("builtins.input", return_value="hf_test_token"),
+            patch("modules.configuration.config._has_hf_login", return_value=False),
             patch("webbrowser.open") as mock_browser,
             patch("builtins.print"),
             patch(
@@ -214,6 +220,22 @@ class TestCoverageConfig(unittest.TestCase):
             self.assertTrue(config.load_config(MagicMock(), logger))
             self.assertEqual(os.environ.get("HF_TOKEN"), "hf_test_token")
             self.assertEqual(mock_browser.call_count, 2)
+
+    def test_stored_hf_login_counts_without_the_environment_variable(self):
+        hub = MagicMock()
+        with patch.dict("os.environ", {}, clear=False), patch("importlib.import_module", return_value=hub):
+            os.environ.pop("HF_TOKEN", None)
+            hub.get_token.return_value = "stored"
+            self.assertTrue(config._has_hf_login())
+            hub.get_token.return_value = None
+            self.assertFalse(config._has_hf_login())
+            hub.get_token.side_effect = OSError("unreadable")
+            self.assertFalse(config._has_hf_login())
+
+    def test_hf_token_prompt_treats_closed_stdin_as_no_token(self):
+        # Windows reports NUL as a terminal, so an unattended run reaches the prompt with nothing to read.
+        with patch("builtins.input", side_effect=EOFError):
+            self.assertEqual(config._read_hf_token(), "")
 
     def test_handle_hf_token_prompt_empty_input_skips_env(self):
         logger = MagicMock()

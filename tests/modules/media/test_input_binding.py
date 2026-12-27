@@ -36,7 +36,10 @@ class InputBindingTests(unittest.TestCase):
         with bind_input(self.video) as bound:
             source, pass_fds = media_source(self.video)
             if sys.platform == "win32":
-                self.assertEqual((source, pass_fds), (self.video, ()))
+                # FFmpeg cannot inherit the descriptor on Windows: it reads a private copy of the bound bytes.
+                self.assertNotEqual(source, self.video)
+                self.assertEqual(pass_fds, ())
+                os.lseek(bound.fd, 0, os.SEEK_SET)
             else:
                 self.assertEqual(source, f"/dev/fd/{bound.fd}")
                 self.assertEqual(pass_fds, (bound.fd,))
@@ -118,9 +121,10 @@ class InputBindingTests(unittest.TestCase):
 
     def test_rewind_inputs_resets_offset_before_each_child(self):
         with bind_input(self.video) as bound:
-            os.read(bound.fd, 4)
-            self.assertEqual(os.lseek(bound.fd, 0, os.SEEK_CUR), 4)
-            rewind_inputs(media_source(self.video)[1])
+            pass_fds = media_source(self.video)[1]
+            os.lseek(bound.fd, 4, os.SEEK_SET)
+            rewind_inputs(pass_fds)
+            # Windows children read a private copy, so there is no inherited descriptor to rewind.
             self.assertEqual(os.lseek(bound.fd, 0, os.SEEK_CUR), 0 if sys.platform != "win32" else 4)
 
     def test_swapped_parent_directory_below_root_is_refused(self):
@@ -151,6 +155,19 @@ class InputBindingTests(unittest.TestCase):
         set_input_root(os.path.join(self.folder, "elsewhere"))
         with bind_input(self.video) as bound:
             self.assertEqual(os.read(bound.fd, 8), b"original")
+
+    def test_path_on_another_drive_than_the_root_is_bound(self):
+        # The audio stage lives under %TEMP% (C:) while the selected folder can be on D:.
+        set_input_root(os.path.join(self.folder, "elsewhere"))
+        with patch.object(input_binding.os.path, "commonpath", side_effect=ValueError("Paths don't have the same drive")):
+            self.assertEqual(input_binding._split_trusted(self.video), (self.folder, ["clip.mp4"]))
+            with bind_input(self.video) as bound:
+                self.assertEqual(os.read(bound.fd, 8), b"original")
+
+    @unittest.skipUnless(sys.platform == "win32", "drive letters are a Windows concept")
+    def test_is_within_handles_real_drive_letters(self):
+        self.assertFalse(input_binding.is_within("C:\\stage\\a.wav", "D:\\"))
+        self.assertTrue(input_binding.is_within("D:\\clip.mkv", "D:\\"))
 
     def test_is_link_detects_symlinks_and_junctions(self):
         link = os.path.join(self.folder, "link.mp4")
@@ -224,6 +241,21 @@ class InputBindingTests(unittest.TestCase):
             self.assertFalse(os.path.exists(copy_dir))
             self.assertIsNone(bound.fd)
 
+    def _swap_parent_for_a_link(self, root):
+        """Swap ``clips/`` for a link to an attacker's tree holding a same-named file."""
+        clips = os.path.join(root, "clips")
+        if sys.platform == "win32":
+            # The held input handle keeps Windows from renaming its parent directory at all.
+            with self.assertRaises(PermissionError):
+                os.rename(clips, clips + ".bak")
+            return
+        os.rename(clips, clips + ".bak")
+        attacker = os.path.join(self.folder, "attacker")
+        os.mkdir(attacker)
+        self._symlink_or_skip(attacker, clips)
+        with open(os.path.join(attacker, "movie.mp4"), "wb") as handle:
+            handle.write(b"planted!")
+
     def test_fallback_copy_is_unaffected_by_a_parent_swap_after_it_is_made(self):
         root = os.path.join(self.folder, "drop")
         os.makedirs(os.path.join(root, "clips"))
@@ -234,13 +266,7 @@ class InputBindingTests(unittest.TestCase):
         with patch.object(input_binding, "_IS_POSIX", False), patch.object(input_binding, "_DIR_FD_SUPPORTED", False):
             with bind_input(clip):
                 source, _ = media_source(clip)
-                # Attacker swaps clips/ for a link to their own tree and plants a same-named file there.
-                os.rename(os.path.join(root, "clips"), os.path.join(root, "clips.bak"))
-                attacker = os.path.join(self.folder, "attacker")
-                os.mkdir(attacker)
-                self._symlink_or_skip(attacker, os.path.join(root, "clips"))
-                with open(os.path.join(attacker, "movie.mp4"), "wb") as handle:
-                    handle.write(b"planted!")
+                self._swap_parent_for_a_link(root)
                 self.assertEqual(media_source(clip)[0], source)
                 with open(source, "rb") as handle:
                     self.assertEqual(handle.read(), b"original")

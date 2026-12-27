@@ -41,11 +41,15 @@ def _handle_corrupt_cache_recovery(loader_callable, model_id, load_kwargs):
     return loader_callable(model_id, **load_kwargs)
 
 
-def _handle_offline_fallback(loader_callable, model_id, load_kwargs):
+def _handle_offline_fallback(loader_callable, model_id, load_kwargs, error):
     """Retry model/tokenizer load in offline mode using cached local files."""
     fallback_kwargs = dict(load_kwargs)
     fallback_kwargs["local_files_only"] = True
-    return loader_callable(model_id, **fallback_kwargs)
+    try:
+        return loader_callable(model_id, **fallback_kwargs)
+    except OSError:
+        # Nothing cached: the first error (gated repository, no login, no network) is the real cause.
+        raise error from None
 
 
 def _handle_load_error(load_target, load_kwargs, error, log_context):
@@ -56,7 +60,7 @@ def _handle_load_error(load_target, load_kwargs, error, log_context):
         _log_cache_corruption(logger, label, error)
         return _handle_corrupt_cache_recovery(loader_callable, model_id, load_kwargs)
     if isinstance(error, OSError):
-        return _handle_offline_fallback(loader_callable, model_id, load_kwargs)
+        return _handle_offline_fallback(loader_callable, model_id, load_kwargs, error)
     raise error
 
 

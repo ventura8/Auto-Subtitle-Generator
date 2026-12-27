@@ -11,7 +11,7 @@ import stat
 
 from ..configuration import config
 from ..runtime.logging_utils import log
-from .input_binding import is_link
+from .input_binding import is_link, is_within
 
 
 def collect_video_files(path):
@@ -114,7 +114,7 @@ def _is_safe_input_file(file_path, input_root):
         return False
 
     real_path = os.path.realpath(file_path)
-    if os.path.commonpath([real_path, input_root]) != input_root:
+    if not is_within(real_path, input_root):
         log(f"Skipping input outside the selected folder: {file_path}", "WARNING")
         return False
     return True
