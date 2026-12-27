@@ -24,6 +24,7 @@ _COMMENTARY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _LEAD_IN_WORDS = frozenset({"sure", "okay", "certainly", "here", "here's", "here’s", "the"})
+_TRANSLATION_WORDS = frozenset({"translation", "translations", "translated"})
 
 
 class TranslateGemmaTranslator:
@@ -177,7 +178,7 @@ def _is_lead_in(line):
     words = line.lower().split()
     if not words or not words[-1].endswith(":"):
         return False
-    return words[0].strip(",.!") in _LEAD_IN_WORDS and any(word.strip(":") in ("translation", "translated") for word in words)
+    return words[0].strip(",.!") in _LEAD_IN_WORDS and any(word.strip(",.:") in _TRANSLATION_WORDS for word in words)
 
 
 def _subtitle_text_from_reply(reply, source_text):
