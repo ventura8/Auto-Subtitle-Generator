@@ -77,7 +77,9 @@ echo "==> Step 18: Run dependency vulnerability scan (pip-audit)"
 # Audit the lock for this platform (main + ml groups), not the possibly stale/partial venv.
 audit_requirements="$(mktemp)"
 invoke_poetry run python tests/tools/lock_requirements.py "$audit_requirements"
-invoke_poetry run pip-audit --requirement "$audit_requirements" --no-deps --disable-pip
+# The one accepted advisory: Pillow (via genbadge/torchvision, unused by the app) has no fixed release yet.
+# Remove the exception as soon as Pillow publishes one (docs/development_standards.md).
+invoke_poetry run pip-audit --requirement "$audit_requirements" --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 rm -f "$audit_requirements"
 
 echo "==> Step 20: Run Radon Complexity (A-grade enforced)"

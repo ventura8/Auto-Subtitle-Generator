@@ -69,8 +69,11 @@ are extracted into the `modules/` package:
    - **Formatting**: Use `ruff format` for repository formatting consistency.
    - **Markdown Quality**: Run `mdformat` as the automatic de-linter and
      `pymarkdown scan` as the Markdown linter.
-   - **Security**: Run `bandit -lll -iii` and `pip-audit`
-     inside the quality gate.
+   - **Security**: Run `bandit -lll -iii` and `pip-audit` inside the quality
+     gate. One advisory is accepted, approved by the maintainer: CVE-2026-137940
+     in Pillow (an `ImageMath` crash; no fixed release exists, and the app never
+     uses Pillow). Drop `--ignore-vuln` from the gates and CI once Pillow
+     publishes a fix, and never add another without the same approval.
    - **CI Pipeline**: `run_local_pipeline.ps1` is the local quality gate.
      `.github/workflows/ci.yml` runs equivalent Markdown, Ruff, Flake8, Pylint,
      security scans, and pytest coverage checks directly in GitHub Actions

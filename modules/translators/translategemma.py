@@ -19,10 +19,11 @@ torch: Any | None = load_optional_torch()
 LOGGER = logging.getLogger(__name__)
 # What the model says about a line it cannot read, instead of translating it.
 _COMMENTARY_PATTERN = re.compile(
-    r"please (?:provide|rephrase)|(?:could|can) you (?:please )?(?:provide|rephrase|clarify)"
-    r"|accurate translation|ready to translate|like me to translate|proper translation",
+    r"like me to translate|ready to translate|impossible to provide an accurate translation"
+    r"|not sure what you(?:'|’)re trying to say|not sure what you mean",
     re.IGNORECASE,
 )
+_LEAD_IN_PATTERN = re.compile(r"(?:sure|okay|certainly|here|the)\b.*\btranslat\w*.*:", re.IGNORECASE)
 
 
 class TranslateGemmaTranslator:
@@ -166,25 +167,20 @@ def _move_encoded_to_device(encoded, device):
     return {key: value.to(device) for key, value in encoded.items()}
 
 
-def _is_reply_preamble(paragraph, source_text):
-    """Return True for a lead-in such as "Here's the translation:" that the source line does not have."""
-    return paragraph.endswith(":") and not source_text.rstrip().endswith(":")
-
-
 def _is_model_commentary(text, source_text):
-    """Return True when the model talks about the line; real speech with such words is not far longer than its source."""
+    """Return True when the model talks about the line instead of translating it."""
     return len(text) > 2 * len(source_text) + 20 and _COMMENTARY_PATTERN.search(text) is not None
 
 
 def _subtitle_text_from_reply(reply, source_text):
-    """Reduce a model reply to one cue: skip a lead-in, keep the first paragraph, on a single line.
+    """Reduce a model reply to one single-line cue, without a "Here's the translation:" lead-in.
 
     A blank line inside a cue would end it early and make the whole SRT invalid.
     """
-    paragraphs = [" ".join(part.split()) for part in re.split(r"\n\s*\n", reply.strip())]
-    if len(paragraphs) > 1 and _is_reply_preamble(paragraphs[0], source_text):
-        paragraphs = paragraphs[1:]
-    return paragraphs[0] or source_text
+    first, _, rest = reply.strip().partition("\n")
+    if rest.strip() and _LEAD_IN_PATTERN.fullmatch(first.strip()):
+        reply = rest
+    return " ".join(reply.split()) or source_text
 
 
 def _decode_generated_batch(tokenizer, generated, texts, prompt_width):

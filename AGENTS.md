@@ -94,7 +94,9 @@ ______________________________________________________________________
   1. Type checking (`mypy`, `pyright`).
   1. Security scans (`bandit`, `pip-audit` over
      `tests/tools/lock_requirements.py`, which selects the lock entries whose
-     environment markers apply here).
+     environment markers apply here). The only accepted advisory is Pillow
+     CVE-2026-137940, until a fixed release exists; never add another without the
+     maintainer's approval.
   1. Radon maintainability metrics (`radon cc`, `radon mi`, `radon hal`).
   1. Test suite execution with coverage (`pytest --cov`).
   1. Per-file $\\ge 90%$ coverage verification.
@@ -413,7 +415,7 @@ ______________________________________________________________________
      `source_lang_code` / `target_lang_code`), pad on the left, and cut replies
      at the padded prompt width. **Never** hand-write a prompt string.
    - One reply becomes one single-line cue: a lead-in ("Here's the
-     translation:") and alternative paragraphs are dropped, and commentary about
+     translation:") is dropped, further paragraphs are joined, and commentary about
      an unreadable line is replaced by the source text with a warning.
      `srt_io._cue_text` drops blank lines from every written cue, because one
      blank line invalidates the whole SRT.

@@ -409,7 +409,9 @@ try {
             # tests/tools/lock_requirements.py evaluates each lock entry's environment markers, so
             # only the versions this platform installs are audited (not, e.g., the PyPy-only torch).
             Invoke-CheckedCommand $VenvPy @("tests/tools/lock_requirements.py", $auditRequirementsPath)
-            Invoke-PoetryCommand @("run", "pip-audit", "--requirement", $auditRequirementsPath, "--no-deps", "--disable-pip")
+            # The one accepted advisory: Pillow (via genbadge/torchvision, unused by the app) has no fixed release yet.
+            # Remove the exception as soon as Pillow publishes one (docs/development_standards.md).
+            Invoke-PoetryCommand @("run", "pip-audit", "--requirement", $auditRequirementsPath, "--no-deps", "--disable-pip", "--ignore-vuln", "CVE-2026-137940")
         }
         finally {
             if (Test-Path $auditRequirementsPath) {

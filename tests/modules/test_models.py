@@ -324,8 +324,8 @@ class TestModels(unittest.TestCase):
         cases = [
             ("Here's the translation:\n\nHow social democrats operate.", "cum e", "How social democrats operate."),
             ("First line\nsecond line", "sursa", "First line second line"),
-            ("Main reply.\n\nAlternative reply.", "sursa", "Main reply."),
-            ("He said:\n\nyes", "El a zis:", "He said:"),
+            ("Good morning.\n\nHow are you?", "Bună dimineața.\nCe mai faci?", "Good morning. How are you?"),
+            ("He said:\n\nYes.", "El a spus: Da.", "He said: Yes."),
             ("Only a lead-in:", "sursa", "Only a lead-in:"),
             (" \n\n ", "sursa", "sursa"),
         ]
@@ -339,6 +339,7 @@ class TestModels(unittest.TestCase):
             ("1.", asked, "1."),
             ("Nu ce am treia la", "I'm not sure what you mean. Could you please rephrase your question?", "Nu ce am treia la"),
             ("Vă rog să ne dați documentele.", "Please provide the documents.", "Please provide the documents."),
+            ("请提供准确翻译。", "Please provide an accurate translation.", "Please provide an accurate translation."),
             ("Da.", "Yes, that is right, of course it is.", "Yes, that is right, of course it is."),
         ]
         for source, reply, expected in cases:
