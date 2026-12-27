@@ -324,6 +324,9 @@ class TestModels(unittest.TestCase):
         cases = [
             ("Here's the translation:\n\nHow social democrats operate.", "cum e", "How social democrats operate."),
             ("First line\nsecond line", "sursa", "First line second line"),
+            ("Sure, here is the translated text:\nHello.", "Salut.", "Hello."),
+            ("Here is the translation, in English:\nHello.", "Salut.", "Hello."),
+            ("The translator said:\nHello.", "Traducătorul a zis: Salut.", "The translator said: Hello."),
             ("Good morning.\n\nHow are you?", "Bună dimineața.\nCe mai faci?", "Good morning. How are you?"),
             ("He said:\n\nYes.", "El a spus: Da.", "He said: Yes."),
             ("Only a lead-in:", "sursa", "Only a lead-in:"),

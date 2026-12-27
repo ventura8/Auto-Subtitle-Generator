@@ -23,7 +23,8 @@ _COMMENTARY_PATTERN = re.compile(
     r"|not sure what you(?:'|’)re trying to say|not sure what you mean",
     re.IGNORECASE,
 )
-_LEAD_IN_PATTERN = re.compile(r"(?:sure|okay|certainly|here|the)\b.*\btranslat\w*.*:", re.IGNORECASE)
+_LEAD_IN_WORDS = frozenset({"sure", "okay", "certainly", "here", "here's", "here’s", "the"})
+_TRANSLATION_WORDS = frozenset({"translation", "translations", "translated"})
 
 
 class TranslateGemmaTranslator:
@@ -172,13 +173,21 @@ def _is_model_commentary(text, source_text):
     return len(text) > 2 * len(source_text) + 20 and _COMMENTARY_PATTERN.search(text) is not None
 
 
+def _is_lead_in(line):
+    """Return True for a first line such as "Here's the translation:"."""
+    words = line.lower().split()
+    if not words or not words[-1].endswith(":"):
+        return False
+    return words[0].strip(",.!") in _LEAD_IN_WORDS and any(word.strip(",.:") in _TRANSLATION_WORDS for word in words)
+
+
 def _subtitle_text_from_reply(reply, source_text):
     """Reduce a model reply to one single-line cue, without a "Here's the translation:" lead-in.
 
     A blank line inside a cue would end it early and make the whole SRT invalid.
     """
     first, _, rest = reply.strip().partition("\n")
-    if rest.strip() and _LEAD_IN_PATTERN.fullmatch(first.strip()):
+    if rest.strip() and _is_lead_in(first):
         reply = rest
     return " ".join(reply.split()) or source_text
 
