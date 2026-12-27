@@ -565,7 +565,8 @@ def _load_translation_engine(translation_config: Any, logger_func: Any) -> None:
 
 def _load_target_languages(target_languages: Any, logger_func: Any) -> None:
     """Load normalized target language mapping from config."""
-    if target_languages is None:
+    if target_languages is None or target_languages == {}:
+        # Nothing listed is a valid choice: transcribe only.
         TARGET_LANGUAGES.clear()
         return
 
@@ -741,13 +742,21 @@ def _handle_hf_token_prompt():
     _print_hf_token_prompt()
     _open_url_safely("https://huggingface.co/settings/tokens")
 
-    token = input(">> Please paste your Hugging Face Access Token: ").strip()
+    token = _read_hf_token()
     if not token:
         return
 
     os.environ["HF_TOKEN"] = token
     _print_hf_license_prompt()
     _open_url_safely(f"https://huggingface.co/{TRANSLATEGEMMA_MODEL_ID}")
+
+
+def _read_hf_token() -> str:
+    """Read the token; closed stdin (Windows reports NUL as a terminal) counts as no token."""
+    try:
+        return input(">> Please paste your Hugging Face Access Token: ").strip()
+    except EOFError:
+        return ""
 
 
 def _open_url_safely(url: str) -> None:
@@ -853,8 +862,18 @@ def _configure_hf_runtime(config_data: dict[str, Any]) -> None:
     if config_data.get("hf_token"):
         os.environ["HF_TOKEN"] = str(config_data["hf_token"])
 
-    if TRANSLATOR_ENGINE == "translategemma" and not os.environ.get("HF_TOKEN"):
+    if TRANSLATOR_ENGINE == "translategemma" and not _has_hf_login():
         _handle_hf_token_prompt()
+
+
+def _has_hf_login() -> bool:
+    """True when HF_TOKEN is set or ``hf auth login`` stored a token on this machine."""
+    if os.environ.get("HF_TOKEN"):
+        return True
+    try:
+        return bool(importlib.import_module("huggingface_hub").get_token())
+    except (ImportError, AttributeError, OSError):
+        return False
 
 
 def _load_optional_engine_tuning(config_data: dict[str, Any], optimizer: Any, logger_func: Any) -> None:

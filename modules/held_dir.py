@@ -138,6 +138,9 @@ class HeldDirectory:
     def _open_regular(self, name):
         """Open a regular file for reading without following a link at its name."""
         before = None if self.fd is not None else self._stat(name)
+        if before is not None and not stat.S_ISREG(before.st_mode):
+            # Windows cannot even open a directory, so refuse it before trying.
+            raise SymlinkRefusedError(f"Refusing to read {name}: not a regular file")
         fd = os.open(self._target(name), _READ_FLAGS, dir_fd=self.fd)
         if not _is_expected_regular(before, os.fstat(fd)):
             os.close(fd)

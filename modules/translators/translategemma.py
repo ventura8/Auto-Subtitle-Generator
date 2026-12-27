@@ -3,6 +3,7 @@
 import contextlib
 import logging
 import os
+import re
 from typing import Any
 
 from modules.configuration import config
@@ -16,6 +17,13 @@ from modules.translators.common import (
 
 torch: Any | None = load_optional_torch()
 LOGGER = logging.getLogger(__name__)
+# What the model says about a line it cannot read, instead of translating it.
+_COMMENTARY_PATTERN = re.compile(
+    r"like me to translate|ready to translate|impossible to provide an accurate translation"
+    r"|not sure what you(?:'|’)re trying to say|not sure what you mean",
+    re.IGNORECASE,
+)
+_LEAD_IN_PATTERN = re.compile(r"(?:sure|okay|certainly|here|the)\b.*\btranslat\w*.*:", re.IGNORECASE)
 
 
 class TranslateGemmaTranslator:
@@ -26,6 +34,8 @@ class TranslateGemmaTranslator:
         auto_model_for_causal_lm = transformers.AutoModelForCausalLM
         auto_tokenizer = transformers.AutoTokenizer
         self._tokenizer = _load_translategemma_tokenizer(auto_tokenizer)
+        # Generation continues from the last column, so padding has to go in front.
+        self._tokenizer.padding_side = "left"
         self._model = _load_translategemma_model(auto_model_for_causal_lm)
         self._device = _resolve_generation_device(self._model)
         self._runtime_settings = _resolve_runtime_settings(runtime_settings)
@@ -67,7 +77,7 @@ def _import_transformers_module():
 
 
 def _resolve_hf_token():
-    """Resolve Hugging Face token from environment for gated model access."""
+    """Return the ``HF_TOKEN`` override, or None to let transformers use the stored ``hf auth login``."""
     token = os.environ.get("HF_TOKEN")
     if token:
         return token
@@ -99,7 +109,11 @@ def _build_translategemma_model_kwargs():
     if token:
         kwargs["token"] = token
 
-    return add_device_load_kwargs(kwargs, _resolve_device_map(), torch)
+    add_device_load_kwargs(kwargs, _resolve_device_map(), torch)
+    if "dtype" in kwargs:
+        # Gemma 3 activations overflow fp16; the published weights are bf16.
+        kwargs["dtype"] = torch.bfloat16
+    return kwargs
 
 
 def _load_translategemma_model(auto_model_for_causal_lm):
@@ -127,14 +141,23 @@ def _resolve_generation_device(model):
         return None
 
 
-def _build_translategemma_prompt(text, src_iso, tgt_iso):
-    """Build deterministic subtitle translation prompt for causal generation."""
-    return f"Translate this subtitle line from {src_iso} to {tgt_iso}. Return only the translated line.\nText: {text}\nTranslation:"
+def _build_translategemma_message(text, src_iso, tgt_iso):
+    """Build the one-entry user turn the TranslateGemma chat template requires."""
+    entry = {"type": "text", "source_lang_code": src_iso, "target_lang_code": tgt_iso, "text": text}
+    return [{"role": "user", "content": [entry]}]
 
 
-def _build_translation_prompts(texts, src_iso, tgt_iso):
-    """Build deterministic prompts for a translation batch."""
-    return [_build_translategemma_prompt(text, src_iso, tgt_iso) for text in texts]
+def _encode_translation_batch(tokenizer, request):
+    """Render the model's own chat template for every line and tokenize them as one batch."""
+    conversations = [_build_translategemma_message(text, request["src_iso"], request["tgt_iso"]) for text in request["texts"]]
+    return tokenizer.apply_chat_template(
+        conversations,
+        tokenize=True,
+        add_generation_prompt=True,
+        padding=True,
+        return_dict=True,
+        return_tensors="pt",
+    )
 
 
 def _move_encoded_to_device(encoded, device):
@@ -144,28 +167,48 @@ def _move_encoded_to_device(encoded, device):
     return {key: value.to(device) for key, value in encoded.items()}
 
 
-def _decode_generated_batch(tokenizer, generated, texts, prompt_lengths):
-    """Decode generated token IDs back into subtitle lines."""
+def _is_model_commentary(text, source_text):
+    """Return True when the model talks about the line instead of translating it."""
+    return len(text) > 2 * len(source_text) + 20 and _COMMENTARY_PATTERN.search(text) is not None
+
+
+def _subtitle_text_from_reply(reply, source_text):
+    """Reduce a model reply to one single-line cue, without a "Here's the translation:" lead-in.
+
+    A blank line inside a cue would end it early and make the whole SRT invalid.
+    """
+    first, _, rest = reply.strip().partition("\n")
+    if rest.strip() and _LEAD_IN_PATTERN.fullmatch(first.strip()):
+        reply = rest
+    return " ".join(reply.split()) or source_text
+
+
+def _decode_generated_batch(tokenizer, generated, texts, prompt_width):
+    """Decode what follows the padded prompt in every row back into subtitle lines."""
     translated_texts = []
     for idx, source_text in enumerate(texts):
         generated_ids = generated[idx]
-        translated_ids = generated_ids[prompt_lengths[idx] :]
-        translated_text = tokenizer.decode(translated_ids, skip_special_tokens=True).strip()
-        translated_texts.append(translated_text or source_text)
+        translated_ids = generated_ids[prompt_width:]
+        reply = tokenizer.decode(translated_ids, skip_special_tokens=True)
+        translated_text = _subtitle_text_from_reply(reply, source_text)
+        if _is_model_commentary(translated_text, source_text):
+            LOGGER.warning("TranslateGemma commented on an unreadable line instead of translating it; keeping the source text.")
+            translated_text = source_text
+        translated_texts.append(translated_text)
     return translated_texts
 
 
 def _translate_batch_translategemma_texts(model, tokenizer, request):
     """Translate a batch of subtitle segments using one generation call."""
-    prompts = _build_translation_prompts(request["texts"], request["src_iso"], request["tgt_iso"])
-    encoded = tokenizer(prompts, return_tensors="pt", truncation=True, padding=True)
+    encoded = _encode_translation_batch(tokenizer, request)
     encoded = _move_encoded_to_device(encoded, request["device"])
 
     generation_kwargs = _build_generation_kwargs(encoded, tokenizer, request["runtime_settings"])
     with _inference_context():
         generated = model.generate(**generation_kwargs)
-    prompt_lengths = _resolve_prompt_lengths(encoded)
-    return _decode_generated_batch(tokenizer, generated, request["texts"], prompt_lengths)
+    # Rows are left-padded to one width, so every reply starts at the same column.
+    prompt_width = len(encoded["input_ids"][0])
+    return _decode_generated_batch(tokenizer, generated, request["texts"], prompt_width)
 
 
 def _resolve_runtime_settings(runtime_settings):
@@ -196,6 +239,10 @@ def _build_generation_kwargs(encoded, tokenizer, runtime_settings):
         "do_sample": False,
         "num_beams": 1,
         "use_cache": True,
+        # The checkpoint asks for a static "hybrid" cache, which makes generate() run torch.compile
+        # for every new batch shape; that stalls for minutes on short subtitle batches.
+        "cache_implementation": "dynamic",
+        "disable_compile": True,
         "pad_token_id": tokenizer.pad_token_id,
     }
 
@@ -205,13 +252,3 @@ def _inference_context():
     if torch is not None and hasattr(torch, "inference_mode"):
         return torch.inference_mode()
     return contextlib.nullcontext()
-
-
-def _resolve_prompt_lengths(encoded_batch):
-    """Resolve per-row prompt lengths from tokenizer batch output."""
-    attention_mask = encoded_batch.get("attention_mask")
-    if attention_mask is not None:
-        return [int(length) for length in attention_mask.sum(dim=1)]
-
-    input_ids = encoded_batch["input_ids"]
-    return [len(row) for row in input_ids]

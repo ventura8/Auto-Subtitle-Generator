@@ -112,12 +112,25 @@ def is_link(path):
     return os.path.islink(path) or getattr(os.path, "isjunction", lambda _p: False)(path)
 
 
+def is_within(path, root):
+    """Return True when ``path`` is ``root`` or lies below it, comparing the two paths as given.
+
+    ``os.path.commonpath`` raises ``ValueError`` for paths on different Windows
+    drives, e.g. the audio stage under ``%TEMP%`` on ``C:`` and a video on
+    ``D:``. Such a path is simply not inside the root.
+    """
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:
+        return False
+
+
 def _split_trusted(path):
     """Return ``(trusted directory, [components to open without following links])`` for ``path``."""
     trusted = _trusted_root[0]
     if trusted is not None:
         root, resolved_root = trusted
-        if path != root and os.path.commonpath([path, root]) == root:
+        if path != root and is_within(path, root):
             return resolved_root, os.path.relpath(path, root).split(os.sep)
     return os.path.dirname(path) or os.curdir, [os.path.basename(path)]
 

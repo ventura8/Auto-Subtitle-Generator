@@ -116,6 +116,8 @@ hallucinations:
     - "abonati-va la canal"
     - "mulțumesc pentru vizionare"
     - "multumesc pentru vizionare"
+    - "vă mulțumim pentru vizionare"
+    - "va multumim pentru vizionare"
     - "thank you for watching"
     - "thanks for watching"
     - "don't forget to subscribe"
@@ -196,7 +198,7 @@ target_languages:
 #                      but requires high VRAM to load (~24GB in bfloat16).
 #                      Recommended for RTX 3090/4090 or high-end GPUs.
 #                      NOTE: This is a GATED model. You must accept the model's agreement on Hugging Face
-#                      and log in locally (via HF_TOKEN environment variable or huggingface-cli) to access it.)
+#                      and log in locally (via "hf auth login" once, or the HF_TOKEN environment variable) to access it.)
 # - "nllb"            (Use Facebook NLLB-200. Very fast seq2seq architecture with
 #                      significantly lower VRAM requirements (1-10GB depending on model size).
 #                      Recommended fallback for lower-spec GPUs or CPU-only systems. No login required. - Default)
@@ -206,7 +208,7 @@ translation:
 # Hugging Face Access Token: Required to access gated models like TranslateGemma.
 # Recommended: Set via the HF_TOKEN environment variable or a local .env file.
 # Note: Do not commit sensitive tokens into git-tracked configuration files.
-# If HF_TOKEN is unset, the application will prompt interactively in-memory when supported.
+# Without HF_TOKEN or a stored "hf auth login", the application prompts for a token in memory.
 hf_token: null
 
 # -----------------------------------------------------------------------------

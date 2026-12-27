@@ -283,6 +283,8 @@ class TestTranscodeOnce(_AudioDirTestCase):
             patch("modules.asr.audio_source.log") as log,
         ):
             source = audio_source.open_pcm_source(self.audio, self.transcode)
+        # Windows cannot remove the temporary directory while the source holds its file open.
+        self.addCleanup(source.close)
         return source, write, log
 
     def test_long_input_is_transcoded_once_into_the_work_dir(self):

@@ -3,6 +3,7 @@
 import glob
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,8 @@ from unittest.mock import patch
 from modules import held_dir
 from modules.held_dir import HeldDirectory
 from modules.safe_io import DIR_FD_SUPPORTED, SCRATCH_PREFIX, SymlinkRefusedError
+
+_MKFIFO = "mkfifo"  # looked up by name: Windows has no such function
 
 
 def _write(path, text):
@@ -30,6 +33,9 @@ def _write_through(held, path, action):
     """Open a text writer on ``path`` and run ``action`` on its handle before it promotes."""
     with held.text_writer(path) as handle:
         action(handle)
+
+
+_POSIX_UNLINK = "Windows refuses to unlink the scratch entry while its writer holds it open"
 
 
 class _HeldDirCase(unittest.TestCase):
@@ -58,10 +64,10 @@ class _HeldDirCase(unittest.TestCase):
     def scratch_entries(self):
         return glob.glob(os.path.join(glob.escape(self.work_dir), f"{SCRATCH_PREFIX}*"))
 
-    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFOs are POSIX only")
+    @unittest.skipUnless(hasattr(os, _MKFIFO), "FIFOs are POSIX only")
     def test_read_text_refuses_a_fifo_without_blocking(self):
         fifo = self.entry("job.json")
-        os.mkfifo(fifo)
+        getattr(os, _MKFIFO)(fifo)
         with self.assertRaises(SymlinkRefusedError):
             self.held.read_text(fifo)
 
@@ -131,6 +137,7 @@ class _HeldDirCase(unittest.TestCase):
 
         self.assertEqual(os.listdir(self.work_dir), [])
 
+    @unittest.skipIf(sys.platform == "win32", _POSIX_UNLINK)
     def test_text_writer_refuses_a_replaced_scratch_entry_and_leaves_the_impostor(self):
         def replace_scratch_with_link(handle):
             handle.write("data")
@@ -146,6 +153,17 @@ class _HeldDirCase(unittest.TestCase):
         self.assertEqual(len(self.scratch_entries()), 1)
         self.assertEqual(_read(self.victim), "VICTIM")
 
+    @unittest.skipUnless(sys.platform == "win32", "POSIX lets an open file be unlinked")
+    def test_text_writer_scratch_entry_cannot_be_removed_while_open_on_windows(self):
+        target = self.entry("out.json")
+        with self.held.text_writer(target) as handle:
+            handle.write("data")
+            (scratch,) = self.scratch_entries()
+            self.assertRaises(PermissionError, os.remove, scratch)
+
+        self.assertEqual(_read(target), "data")
+
+    @unittest.skipIf(sys.platform == "win32", _POSIX_UNLINK)
     def test_text_writer_tolerates_a_vanished_scratch_entry(self):
         def remove_scratch(handle):
             handle.write("data")

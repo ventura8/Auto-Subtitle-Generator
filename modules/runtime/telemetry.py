@@ -20,13 +20,11 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, ParamSpec, TypeVar
+from typing import Any
 from urllib.parse import urlsplit
 
 from modules.configuration.version import __version__
 
-_PARAMS = ParamSpec("_PARAMS")
-_RESULT = TypeVar("_RESULT")
 _STAGE: ContextVar[str] = ContextVar("telemetry_stage", default="pipeline")
 _STATE: dict[str, Any] = {}
 _LOCK = threading.Lock()
@@ -338,12 +336,12 @@ def span(name: str, handled: bool = True) -> Iterator[None]:
         _STAGE.reset(token)
 
 
-def stage(name: str) -> Callable[[Callable[_PARAMS, _RESULT]], Callable[_PARAMS, _RESULT]]:
+def stage[**P, R](name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """Instrument a stage without changing its call signature or return value."""
 
-    def decorate(function: Callable[_PARAMS, _RESULT]) -> Callable[_PARAMS, _RESULT]:
+    def decorate(function: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(function)
-        def wrapped(*args: _PARAMS.args, **kwargs: _PARAMS.kwargs) -> _RESULT:
+        def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
             with span(name):
                 return function(*args, **kwargs)
 
@@ -352,12 +350,12 @@ def stage(name: str) -> Callable[[Callable[_PARAMS, _RESULT]], Callable[_PARAMS,
     return decorate
 
 
-def session(role: str) -> Callable[[Callable[_PARAMS, _RESULT]], Callable[_PARAMS, _RESULT]]:
+def session[**P, R](role: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """Own exporter lifecycle at each executable's entrypoint."""
 
-    def decorate(function: Callable[_PARAMS, _RESULT]) -> Callable[_PARAMS, _RESULT]:
+    def decorate(function: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(function)
-        def wrapped(*args: _PARAMS.args, **kwargs: _PARAMS.kwargs) -> _RESULT:
+        def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
             start(role)
             try:
                 with span(role, handled=False):

@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "auto-subtitle-generator"
-version = "1.4.1"
+version = "1.4.2"
 description = "Auto-Subtitle Generator using Faster Whisper and optional Translation"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -38,7 +38,7 @@ faster-whisper = "^1.2.1"
 # faster-whisper 1.2.1 (latest) calls av.open(..., metadata_errors="ignore"), which PyAV 19
 # removed; every transcription fails with a TypeError until faster-whisper catches up.
 av = ">=18.1.1,<19"
-transformers = "^5.24.1"
+transformers = "^5.25.0"
 sentencepiece = "^0.2.3"
 accelerate = "^1.16.0"
 # Do not pin nvidia-cublas, nvidia-cuda-nvrtc or nvidia-nvjitlink here. torch pulls

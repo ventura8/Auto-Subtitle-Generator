@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import MagicMock, mock_open, patch
 
 from modules import utils
+from modules.media import ffmpeg_utils
 from tests.tool_output_fake import FakeToolOutput
 
 
@@ -217,6 +218,11 @@ class TestCoverageUtils(unittest.TestCase):
         with patch("modules.media.ffmpeg_utils.subprocess.Popen", side_effect=OSError("Popen fail")):
             with self.assertRaises(OSError):
                 utils.run_ffmpeg_progress(["cmd"], "desc", 100)
+
+    def test_clean_audio_filter_silences_nan_from_loudnorm(self):
+        # loudnorm turns a digitally silent track into NaN, which the separator refuses.
+        steps = ffmpeg_utils._CLEAN_AUDIO_FILTER.split("loudnorm=", 1)[1]
+        self.assertIn(r"aeval=exprs=if(isnan(val(0))\,0\,val(0))", steps)
 
     def test_extract_clean_audio_reuse(self):
         with (

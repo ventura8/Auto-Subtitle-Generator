@@ -1,6 +1,7 @@
 """Tests for shared translator helpers."""
 
 import sys
+import unittest
 from unittest.mock import MagicMock, patch
 
 from modules.translators import common
@@ -131,3 +132,16 @@ def test_load_with_cache_recovery_reraises_unknown_error():
 
     with pytest.raises(TypeError):
         common.load_with_cache_recovery(loader, "model_id")
+
+
+def test_offline_fallback_reports_the_original_error_when_nothing_is_cached():
+    """A gated repository must not be reported as a connection problem."""
+    gated = OSError("You are trying to access a gated repo")
+    loader = MagicMock(side_effect=[gated, OSError("couldn't connect")])
+    case = unittest.TestCase()
+
+    with case.assertRaises(OSError) as caught:
+        common.load_with_cache_recovery(loader, "google/gated")
+
+    case.assertIs(caught.exception, gated)
+    case.assertTrue(loader.call_args.kwargs["local_files_only"])

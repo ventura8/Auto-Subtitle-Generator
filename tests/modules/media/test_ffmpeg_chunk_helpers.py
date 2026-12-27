@@ -167,9 +167,10 @@ class TestConcatAudioFiles(unittest.TestCase):
                 os.symlink(victim, list_path)
             except OSError as error:
                 self.skipTest(f"symlinks unavailable: {error}")
+            stems = [os.path.join(folder, "a.wav")]
             with patch("modules.media.ffmpeg_utils.run_ffmpeg_quiet", side_effect=_write_cmd_output):
                 with self.assertRaises(SymlinkRefusedError):
-                    ffmpeg_utils.concat_audio_files([os.path.join(folder, "a.wav")], final_path, list_path)
+                    ffmpeg_utils.concat_audio_files(stems, final_path, list_path)
             with open(victim, encoding="utf-8") as handle:
                 self.assertEqual(handle.read(), "ssh-ed25519 AAAA victim-key\n")
             self.assertFalse(os.path.exists(final_path))
@@ -185,9 +186,10 @@ class TestConcatAudioFiles(unittest.TestCase):
                 os.symlink(victim, final_path)
             except OSError as error:
                 self.skipTest(f"symlinks unavailable: {error}")
+            stems = [os.path.join(folder, "a.wav")]
             with patch("modules.media.ffmpeg_utils.run_ffmpeg_quiet", side_effect=_write_cmd_output):
                 with self.assertRaises(SymlinkRefusedError):
-                    ffmpeg_utils.concat_audio_files([os.path.join(folder, "a.wav")], final_path, list_path)
+                    ffmpeg_utils.concat_audio_files(stems, final_path, list_path)
             with open(victim, "rb") as handle:
                 self.assertEqual(handle.read(), b"keep-me")
             # Manifest may have been written; the join target must stay a link to the untouched victim.
@@ -197,9 +199,10 @@ class TestConcatAudioFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             list_path = os.path.join(folder, "stems.list")
             final_path = os.path.join(folder, "final.wav")
+            stems = [os.path.join(folder, "a.wav")]
             with patch("modules.media.ffmpeg_utils.run_ffmpeg_quiet", side_effect=RuntimeError("concat died")):
                 with self.assertRaises(RuntimeError):
-                    ffmpeg_utils.concat_audio_files([os.path.join(folder, "a.wav")], final_path, list_path)
+                    ffmpeg_utils.concat_audio_files(stems, final_path, list_path)
             self.assertTrue(os.path.isfile(list_path))
             self.assertFalse(os.path.exists(final_path))
             leftovers = [name for name in os.listdir(folder) if name.startswith(".asg-tmp-")]

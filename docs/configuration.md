@@ -30,15 +30,19 @@ All run-time settings are managed in `config.yaml`.
 1. **File Types**: List of video file extensions to process (e.g., `.mp4`,
    `.mkv`).
 1. **Translation Engine**: Choose `nllb` (default) or `translategemma`.
+1. **Target Languages**: The `target_languages` mapping. Leave it empty (`{}` or
+   no value) to transcribe without translating.
 1. **Models**: Custom IDs for TranslateGemma, NLLB, Canary
    (`models.canary`, default `nvidia/canary-1b-v2`), Parakeet
    (`models.parakeet`, default `nvidia/parakeet-tdt-0.6b-v3`), and the Audio
    Separator model. The default Canary and Parakeet checkpoints are pinned to
    tested Hugging Face revisions; any other id loads its latest revision.
-1. **Access Token**: For gated models, use the supported secure source
-   (`HF_TOKEN` environment variable) instead of committing `hf_token` to
-   `config.yaml`. Verify your local config file is ignored by version control
-   before storing any secret-like values. Keep configuration/log output
+1. **Access Token**: TranslateGemma is gated: accept its licence on Hugging Face,
+   then run `hf auth login` once. The stored login is reused on every run; the
+   `HF_TOKEN` environment variable overrides it. The app only prompts for a
+   token when neither exists. Never commit `hf_token` to `config.yaml`. Verify
+   your local config file is ignored by version control before storing any
+   secret-like values. Keep configuration/log output
    token-safe by redacting token values (for example: `hf_token: "***"` and
    `HF_TOKEN=***`) in shared logs or screenshots.
 1. **Performance**: Manual overrides for internal thread counts, beam sizes, and
