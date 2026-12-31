@@ -1,6 +1,7 @@
 """What the interface says in words: sizes, times, states and how a run ended."""
 
 import re
+from pathlib import Path
 
 from rich.text import Text
 
@@ -15,10 +16,20 @@ _ERROR = re.compile(r"(?:!!! |XXX )+(?P<text>.+)")
 _FILE_FAILED = re.compile(r"Processing failed for .+?\.\w+: ")
 
 
+def reason(text):
+    """An error as the reason of its file: without the file's path."""
+    return _FILE_FAILED.sub("", text).strip()
+
+
+def reasons(report):
+    """The reason a run reported for each file, by its path."""
+    return {Path(item["path"]): reason(item.get("reason", "")) for item in report.get("files", ())}
+
+
 def error_in(line):
     """The error a line of the log reports, without its marks and the file's path, or an empty text."""
     found = _ERROR.match(line)
-    return _FILE_FAILED.sub("", found["text"]).strip() if found else ""
+    return reason(found["text"]) if found else ""
 
 
 def size_text(size):

@@ -11,6 +11,7 @@ from typing import Any
 from modules import utils, workdir
 from modules.configuration import config
 from modules.media.input_binding import bind_input, is_link, media_source, open_bound_input
+from modules.runtime import parent_watch
 from modules.runtime.optional_imports import load_optional_torch
 from modules.safe_io import atomic_text_writer
 from modules.utils import log
@@ -425,6 +426,9 @@ def _run_worker_process(worker_context):
 
     env = os.environ.copy()
     env["IS_SUBPROCESS"] = "1"
+    if env.get(parent_watch.INTERFACE_ENV):
+        # Under the text interface the worker watches this process: it must not outlive a run that crashed.
+        env[parent_watch.INTERFACE_ENV] = parent_watch.token()
     env["PYTHONPATH"] = _build_worker_pythonpath(env, project_root)
     completed = False
     try:

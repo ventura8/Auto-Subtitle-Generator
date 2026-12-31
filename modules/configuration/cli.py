@@ -40,8 +40,8 @@ def build_parser():
 
 
 def parse(argv=None):
-    """The parsed arguments."""
-    return build_parser().parse_args(argv)
+    """The parsed arguments; options may stand between the files."""
+    return build_parser().parse_intermixed_args(argv)
 
 
 def option_args(args):

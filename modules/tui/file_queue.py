@@ -92,18 +92,21 @@ class Queue:
     def __len__(self):
         return len(self.entries)
 
-    def add(self, paths):
-        """Adds every video in ``paths`` (files or folders); returns what came of it."""
+    def add(self, paths, roots=None):
+        """Adds every video in ``paths`` (files or folders); returns what came of it.
+
+        ``roots`` names the folder a path was chosen by, where that is known.
+        """
         added = Added(missing=tuple(path for path in paths if not path.exists()))
         for path in filter(Path.exists, paths):
-            self._add_chosen(Path(os.path.abspath(path)), added)
+            self._add_chosen(Path(os.path.abspath(path)), (roots or {}).get(path), added)
         return added
 
-    def _add_chosen(self, chosen, added):
+    def _add_chosen(self, chosen, root, added):
         """Adds what one chosen file or folder stands for."""
         videos, skipped = _videos_at(chosen)
         added.skipped += skipped
-        self._add_videos(videos, chosen if chosen.is_dir() else chosen.parent, added)
+        self._add_videos(videos, root or (chosen if chosen.is_dir() else chosen.parent), added)
 
     def _add_videos(self, videos, root, added):
         """Adds the new ones; one that failed or was stopped may be added again."""
@@ -135,9 +138,11 @@ class Queue:
         """Whether a run has said how long a file plays or took."""
         return any(entry.length_s or entry.took_s for entry in self.entries.values())
 
-    def apply(self, report):
-        """Takes the states a running child reported."""
-        for item in report.get("files", ()):
-            entry = self.entries.get(Path(item["path"]))
-            if entry is not None and entry.state not in FINISHED:
-                entry.state, entry.length_s, entry.took_s = item["state"], item.get("length_s"), item.get("took_s")
+
+def apply(report, entries):
+    """Gives the ``entries`` of a run the states it reported; the same file added again since is another entry."""
+    known = {entry.path: entry for entry in entries}
+    for item in report.get("files", ()):
+        entry = known.get(Path(item["path"]))
+        if entry is not None and entry.state not in FINISHED:
+            entry.state, entry.length_s, entry.took_s = item["state"], item.get("length_s"), item.get("took_s")

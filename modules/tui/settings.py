@@ -141,8 +141,9 @@ class Settings(ModalScreen[bool]):
         """Searches while typing."""
         self._show()
 
-    def on_input_submitted(self):
-        """Enter in the search goes to what it found."""
+    def on_input_submitted(self, event):
+        """Enter in the search goes to what it found; the screen below must not take it for its own."""
+        event.stop()
         self.action_to_list()
 
     def action_to_list(self):
@@ -243,7 +244,8 @@ class Type(ModalScreen):
             yield Static("Enter saves it. Escape leaves it as it is.", classes="hint")
 
     def on_input_submitted(self, event):
-        """Takes it."""
+        """Takes it; the screen below must not take it for a path."""
+        event.stop()
         self.dismiss(self.setting._replace(value=typed(self.setting, event.value)))
 
     def action_leave(self):

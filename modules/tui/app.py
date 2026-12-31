@@ -12,7 +12,7 @@ from modules.media import path_drop
 from . import dialogs
 from .browse import Browser
 from .drop_field import QUIET_S, Burst, PathInput
-from .file_queue import RUNNING, WAITING
+from .file_queue import WAITING
 from .log_card import LogCard
 from .run_card import RunCard
 from .running import RunningShell
@@ -26,9 +26,9 @@ INPUT_DIR = Path("input")
 class SubtitleApp(RunningShell):
     """The queue, a run and its results."""
 
-    def __init__(self, paths=(), **options):
+    def __init__(self, paths=(), roots=None, **options):
         super().__init__(**options)
-        self.first_paths = list(paths)
+        self.first_paths, self.roots = list(paths), roots
         self.burst, self.quiet_timer = Burst(), None
 
     def on_mount(self):
@@ -38,7 +38,7 @@ class SubtitleApp(RunningShell):
 
     def _take_first_paths(self):
         if self.first_paths:
-            self.add_paths(self.first_paths)
+            self.add_paths(self.first_paths, self.roots)
             self.action_start()
 
     # Drag and drop, paste and typing
@@ -96,9 +96,9 @@ class SubtitleApp(RunningShell):
         if paths:
             self.add_paths(paths)
 
-    def add_paths(self, paths):
+    def add_paths(self, paths, roots=None):
         """Adds files and folders and says what came of it."""
-        added = self.queue.add(paths)
+        added = self.queue.add(paths, roots)
         self.say(added.text(), warn=not added.new)
         if self.phase == RESULTS and added.new:
             self.phase = QUEUE
@@ -178,9 +178,11 @@ class SubtitleApp(RunningShell):
 
     def action_remove(self):
         """Takes the selected file out of the list."""
-        paths = list(self.queue.entries)
         row = self.query_one(DataTable).cursor_row
-        if 0 <= row < len(paths) and self.queue.entries[paths[row]].state != RUNNING:
-            self.queue.remove(paths[row])
-            self.say(f"Removed {paths[row].name} from the list (the file itself stays)")
-            self._refresh_all()
+        for entry in list(self.queue.entries.values())[max(row, 0) : row + 1]:
+            if entry in self.removable():
+                self.queue.remove(entry.path)
+                self.say(f"Removed {entry.path.name} from the list (the file itself stays)")
+                self._refresh_all()
+            else:
+                self.say(f"{entry.path.name} belongs to the run: stop it first", warn=True)

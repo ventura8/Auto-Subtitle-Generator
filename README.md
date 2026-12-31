@@ -402,7 +402,7 @@ Command-line options:
 - `--asr ENGINE`: `whisper`, `canary`, `parakeet`, `auto`; overrides config.
 - `--files-from LIST`: Also take the files named in a text file, one a line.
 - `--no-tui`: Use the plain console instead of the text interface.
-- `--no-pause`: Never wait for Enter at the end.
+- `--no-pause`: Close the text interface when the run is done.
 - `--version`: Print the version and exit.
 
 The script will produce:

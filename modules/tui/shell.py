@@ -10,7 +10,7 @@ from modules.configuration.version import __version__
 
 from . import theme, wording
 from .drop_field import PathInput
-from .file_queue import FAILED, STOPPED, WAITING, Queue
+from .file_queue import FAILED, RUNNING, STOPPED, WAITING, Queue
 from .log_card import LogCard
 from .run_card import RunCard
 
@@ -147,6 +147,10 @@ class Shell(App):
             **(FOLDER if wide else {}),
         }
 
+    def removable(self):
+        """The entries that may be taken out of the list."""
+        return [entry for entry in self.queue.entries.values() if entry.state != RUNNING]
+
     def _refresh_buttons(self):
         waiting = len(self.queue.having(WAITING))
         running = self.phase == RUN
@@ -156,7 +160,7 @@ class Shell(App):
         shown = {
             "start": self.phase == QUEUE,
             "input-folder": self.phase == QUEUE and len(self.queue) == 0,
-            "remove": bool(waiting),
+            "remove": bool(self.removable()),
             "settings-button": not running,
             "retry": self.phase == RESULTS and bool(self.queue.having(FAILED, STOPPED)),
             "stop": running,
@@ -170,7 +174,7 @@ class Shell(App):
         del parameters
         allowed = {
             "start": self.phase != RUN and bool(self.queue.having(WAITING)),
-            "remove": bool(self.queue.having(WAITING)),
+            "remove": bool(self.removable()),
             "settings": self.phase != RUN,
             "details": self.phase == RUN,
             "log": self.phase != QUEUE,

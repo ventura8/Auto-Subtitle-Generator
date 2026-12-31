@@ -4,11 +4,11 @@ from functools import partial
 from pathlib import Path
 
 from . import dialogs, wording
-from .file_queue import FAILED, FINISHED, RUNNING, STOPPED, WAITING
+from .file_queue import FAILED, FINISHED, RUNNING, STOPPED, WAITING, apply
 from .log_card import LogCard
 from .run_card import RunCard
 from .runner import Run
-from .shell import RESULTS, RUN, Shell
+from .shell import QUEUE, RESULTS, RUN, Shell
 
 ENDS_WHEN_STOPPED = {WAITING: STOPPED, RUNNING: STOPPED}
 ENDS_WHEN_LOST = {WAITING: FAILED, RUNNING: FAILED}
@@ -41,6 +41,8 @@ class RunningShell(Shell):
             self.run_child.start()
         except OSError as exc:
             self._finish_run()
+            self.phase = QUEUE
+            self._refresh_all()
             self.say(f"Could not start: {exc}", warn=True)
             return
         self.phase = RUN
@@ -48,6 +50,11 @@ class RunningShell(Shell):
         self.say("")
         self._refresh_all()
         self._show_progress()
+
+    def removable(self):
+        """Not the files of the run under way either: its child has them already."""
+        running = self.run_child.entries if self.run_child is not None else ()
+        return [entry for entry in super().removable() if not any(entry is own for own in running)]
 
     def tick(self):
         """Four times a second: the child's lines, its report, and whether it has ended."""
@@ -65,14 +72,15 @@ class RunningShell(Shell):
             self.query_one(RunCard).note(line)
 
     def _note_failures(self):
-        """A file that has just failed takes the last error as its reason: the child prints it before it reports.
+        """A file that has just failed gets its reason: the one the child reported for it, else the last error of the log.
 
-        A child that crashed printed no error of its own; its last line then says what happened.
+        A child that crashed left neither; its last line then says what happened.
         """
         log = self.query_one(LogCard)
+        reported = wording.reasons(self.last_report)
         failed = [entry.path for entry in self.queue.having(FAILED) if entry.path not in self.notes]
         for path in failed:
-            self.notes[path] = log.error or log.latest
+            self.notes[path] = reported.get(path) or log.error_or_latest()
 
     def _take_report(self, report):
         if not report or report == self.last_report:
@@ -80,7 +88,7 @@ class RunningShell(Shell):
         changed = report.get("files") != self.last_report.get("files")
         self.last_report = report
         if changed:
-            self.queue.apply(report)
+            apply(report, self.run_child.entries)
             self._note_failures()
             self._refresh_table()
         self._show_progress()
@@ -124,7 +132,7 @@ class RunningShell(Shell):
     def _settle(self, run, stopped):
         """Every file of the run gets its last state: one the child never finished was stopped, or lost with it."""
         ends = ENDS_WHEN_STOPPED if stopped else ENDS_WHEN_LOST
-        for entry in filter(None, map(self.queue.entries.get, run.files)):
+        for entry in run.entries:
             entry.state = ends.get(entry.state, entry.state)
 
     def _finish_run(self):
@@ -176,17 +184,18 @@ class RunningShell(Shell):
         """Leaves with the exit status the plain console would give."""
         if self.phase == RUN:
             self._settle(self.run_child, True)
-        self.outcome = self._status()
+        self.outcome = self.status()
         self.exit(self.outcome)
 
-    def _status(self):
+    def status(self):
+        """The exit status the plain console would give."""
         if self.queue.having(FAILED, STOPPED):
             return EXIT_FAILED
         return EXIT_OK if self.queue.having(*FINISHED) else EXIT_NOTHING_RAN
 
     def unfinished(self):
         """The files the plain console has to take over when this interface breaks down."""
-        return [entry.path for entry in self.queue.entries.values() if entry.state not in FINISHED]
+        return [entry for entry in self.queue.entries.values() if entry.state not in FINISHED]
 
     def shut_down(self):
         """Leaves no child behind, however the interface ended."""

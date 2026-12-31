@@ -4,7 +4,7 @@ The text interface (``modules/tui``) runs the plain app as a child and reads thi
 interface made under the temp directory, never in the input folder. Nothing here changes a run: without the variable
 every call returns at once, and a report that cannot be written is skipped.
 
-    {"files": [{"path": ..., "state": "queued|running|done|already|no_speech|failed", "length_s": ..., "took_s": ...}],
+    {"files": [{"path": ..., "state": "queued|running|done|already|no_speech|failed", "length_s": ..., "took_s": ..., "reason": ...}],
      "file": {"length_s": ..., "elapsed_s": ..., "left_s": ..., "steps": [{"text", "state", "took_s", "left_s"}]},
      "fraction": 0.37, "left_s": 511.0, "elapsed_s": 302.0, "activity": "Writing down the speech"}
 """
@@ -26,7 +26,7 @@ class Report:
 
     def __init__(self, target, paths):
         self.target = Path(target)
-        self.files = {str(path): {"state": QUEUED, "length_s": None, "took_s": None} for path in paths}
+        self.files = {str(path): {"state": QUEUED, "length_s": None, "took_s": None, "reason": ""} for path in paths}
         self.progress = {"fraction": 0.0, "left_s": None, "elapsed_s": 0.0, "activity": "", "file": None}
         self.started = {}
         self.lock = threading.RLock()
@@ -50,6 +50,11 @@ class Report:
         """How long ``path`` plays."""
         with self.lock:
             self.files[str(path)]["length_s"] = seconds
+
+    def reason(self, path, text):
+        """Why ``path`` fails, if it does: its last error."""
+        with self.lock:
+            self.files[str(path)]["reason"] = text
 
     def show(self, **progress):
         """How far the whole run is."""

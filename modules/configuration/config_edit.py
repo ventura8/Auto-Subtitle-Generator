@@ -196,13 +196,18 @@ class ConfigFile:
 
     def __init__(self, path="config.yaml"):
         self.path = Path(path).resolve()
+        self.text, self.content = self._read()
+
+    def _read(self):
+        """The file's text and settings as they are now."""
         try:
-            self.text = self.path.read_bytes().decode("utf-8")
+            text = self.path.read_bytes().decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise Refused(f"Could not read {self.path}: {exc}") from exc
-        self.content = _parsed(self.text)
-        if not isinstance(self.content, dict):
+        content = _parsed(text)
+        if not isinstance(content, dict):
             raise Refused(f"{self.path} is not a valid settings file")
+        return text, content
 
     def all(self):
         """Every setting with one value, the file's own first and in its order, then those it leaves out."""
@@ -238,7 +243,11 @@ class ConfigFile:
         return pairs
 
     def change(self, key, value):
-        """Writes a new value; Refused when the app would not take it or the file cannot be written."""
+        """Writes a new value; Refused when the app would not take it or the file cannot be written.
+
+        The file is read again first: an editor may have changed other settings since.
+        """
+        self.text, self.content = self._read()
         reason = problem(self.get(key), value)
         if reason:
             raise Refused(reason)
@@ -247,7 +256,11 @@ class ConfigFile:
         if content != self._expected(key, value):
             raise Refused(f"Could not change {key} in {self.path.name}; edit the file instead")
         self._judge(content)
-        self._write(text)
+        try:
+            self._write(text)
+        except Refused:
+            judged(self.content)
+            raise
         self.text, self.content = text, content
 
     def _judge(self, content):

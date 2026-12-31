@@ -1,12 +1,15 @@
 """Changing a setting in place (modules/configuration/config_edit.py)."""
 
-import difflib
+import re
+import unittest
 from pathlib import Path
 
 import pytest
 
-from modules.configuration import config, config_edit
+from modules.configuration import asr_settings, config, config_edit
 from modules.configuration.config_edit import RULES, ConfigFile, Refused, Setting
+
+CHECK = unittest.TestCase()
 
 SHIPPED = Path(__file__).resolve().parents[3] / "config.yaml"
 
@@ -29,8 +32,10 @@ def _write(tmp_path):
     return write
 
 
-def _changed_lines(before, after):
-    return [line[1:].strip() for line in difflib.ndiff(before.splitlines(), after.splitlines()) if line.startswith("+ ")]
+def _with_line(text, key, line):
+    """The text with only the line of ``key`` replaced, indented as it was."""
+    name = key.rpartition(".")[2]
+    return re.sub(rf"(?m)^(\s*){name}:.*$", lambda found: found[1] + line, text, count=1)
 
 
 @pytest.mark.parametrize(
@@ -50,22 +55,22 @@ def test_one_line_changes_and_the_value_reads_back(shipped, key, value, line):
     file = ConfigFile(shipped)
     before = file.text
     file.change(key, value)
-    assert _changed_lines(before, shipped.read_text(encoding="utf-8")) == [line]
-    assert ConfigFile(shipped).get(key).value == value
+    CHECK.assertEqual(shipped.read_bytes().decode("utf-8"), _with_line(before, key, line))
+    CHECK.assertEqual(ConfigFile(shipped).get(key).value, value)
 
 
 def test_a_value_set_back_leaves_the_file_as_it_was(shipped):
     file = ConfigFile(shipped)
     file.change("asr.engine", "canary")
     file.change("asr.engine", "auto")
-    assert shipped.read_bytes() == SHIPPED.read_bytes()
+    CHECK.assertEqual(shipped.read_bytes(), SHIPPED.read_bytes())
 
 
 def test_the_shipped_file_has_every_setting_and_no_complaint(shipped):
     file = ConfigFile(shipped)
-    assert {setting.key for setting in file.all()} == set(RULES)
-    assert not config_edit.judged(file.content)
-    assert not [setting for setting in file.all() if config_edit.problem(setting, setting.value)]
+    CHECK.assertEqual({setting.key for setting in file.all()}, set(RULES))
+    CHECK.assertFalse(config_edit.judged(file.content))
+    CHECK.assertFalse([setting for setting in file.all() if config_edit.problem(setting, setting.value)])
 
 
 @pytest.mark.parametrize(
@@ -84,7 +89,7 @@ def test_the_shipped_file_has_every_setting_and_no_complaint(shipped):
 def test_a_wrong_value_is_refused_in_words(shipped, key, value, words):
     with pytest.raises(Refused, match=words):
         ConfigFile(shipped).change(key, value)
-    assert shipped.read_bytes() == SHIPPED.read_bytes()
+    CHECK.assertEqual(shipped.read_bytes(), SHIPPED.read_bytes())
 
 
 def test_the_loader_has_the_last_word(shipped, monkeypatch):
@@ -96,9 +101,9 @@ def test_the_loader_has_the_last_word(shipped, monkeypatch):
 
 def test_the_loader_judges_with_its_errors_and_never_asks_for_a_login(monkeypatch):
     monkeypatch.setattr(config, "_configure_hf_runtime", lambda _data: pytest.fail("asked"))
-    assert "positive" in config_edit.judged({"translation": {"engine": "translategemma"}, "performance": {"asr_batch": -1}})[0]
-    assert "asr.engine" in config_edit.judged({"asr": {"engine": "x"}})[0]
-    assert not config_edit.judged({})
+    CHECK.assertIn("positive", config_edit.judged({"translation": {"engine": "translategemma"}, "performance": {"asr_batch": -1}})[0])
+    CHECK.assertIn("asr.engine", config_edit.judged({"asr": {"engine": "x"}})[0])
+    CHECK.assertFalse(config_edit.judged({}))
 
 
 def test_a_missing_setting_is_added_to_its_section_or_at_the_end(write):
@@ -108,19 +113,22 @@ def test_a_missing_setting_is_added_to_its_section_or_at_the_end(write):
     file.change("nllb.num_beams", 3)
     file.change("asr.engine", "whisper")
     file.change("debug_logging", True)
-    assert file.path.read_bytes().decode().split("\r\n") == [
-        "whisper:",
-        "  model_size: tiny",
-        "  # said",
-        "  language: ro",
-        "nllb:",
-        "  num_beams: 3",
-        "vad: {a: 1}",
-        "asr:",
-        "  engine: whisper",
-        "debug_logging: true",
-        "",
-    ]
+    CHECK.assertEqual(
+        file.path.read_bytes().decode().split("\r\n"),
+        [
+            "whisper:",
+            "  model_size: tiny",
+            "  # said",
+            "  language: ro",
+            "nllb:",
+            "  num_beams: 3",
+            "vad: {a: 1}",
+            "asr:",
+            "  engine: whisper",
+            "debug_logging: true",
+            "",
+        ],
+    )
     with pytest.raises(Refused, match="edit the file instead"):
         file.change("vad.min_silence_duration_ms", 3)
 
@@ -130,24 +138,24 @@ def test_a_value_written_in_a_special_way_is_left_to_an_editor(write, text):
     file = write(text)
     with pytest.raises(Refused, match="edit the file instead"):
         file.change("whisper.custom_prompt", "new")
-    assert file.path.read_text(encoding="utf-8") == text
+    CHECK.assertEqual(file.path.read_text(encoding="utf-8"), text)
 
 
 def test_the_login_is_never_listed_and_an_unknown_setting_keeps_its_type(write):
     file = write("hf_token: secret\nmine: 3\nmore: {a: x}\n")
     known = {setting.key: setting for setting in file.all()}
-    assert ("hf_token" in known, known["mine"].value, known["more.a"].value) == (False, 3, "x")
-    assert config_edit.problem(known["mine"], "x") == "mine takes a number"
-    assert config_edit.typed(known["mine"], " 4 ") == 4
+    CHECK.assertEqual(("hf_token" in known, known["mine"].value, known["more.a"].value), (False, 3, "x"))
+    CHECK.assertEqual(config_edit.problem(known["mine"], "x"), "mine takes a number")
+    CHECK.assertEqual(config_edit.typed(known["mine"], " 4 "), 4)
 
 
 def test_comments(shipped, write):
     file = ConfigFile(shipped)
-    assert file.comment("whisper.model_size").startswith("Model Size: Determines accuracy")
-    assert "---" not in file.comment("debug_logging")
+    CHECK.assertTrue(file.comment("whisper.model_size").startswith("Model Size: Determines accuracy"))
+    CHECK.assertNotIn("---", file.comment("debug_logging"))
     small = write("# About it\nnllb:\n  num_beams: 3\n")
-    assert small.comment("nllb.num_beams") == "About it"
-    assert small.comment("nllb.length_penalty") == "About it"
+    CHECK.assertEqual(small.comment("nllb.num_beams"), "About it")
+    CHECK.assertEqual(small.comment("nllb.length_penalty"), "About it")
 
 
 @pytest.mark.parametrize(
@@ -161,7 +169,7 @@ def test_comments(shipped, write):
     ],
 )
 def test_what_is_typed(key, text, value):
-    assert config_edit.typed(Setting(key, RULES[key].default), text) == value
+    CHECK.assertEqual(config_edit.typed(Setting(key, RULES[key].default), text), value)
 
 
 @pytest.mark.parametrize("content", [b"- a\n", b"a: [\n", b"\xff\xfe"])
@@ -183,4 +191,19 @@ def test_a_file_that_cannot_be_written(shipped, monkeypatch, step):
     monkeypatch.setattr(config_edit.tempfile if step == "mkstemp" else config_edit.os, step, fail)
     with pytest.raises(Refused, match="Could not save .*denied"):
         file.change("nllb.num_beams", 3)
-    assert [entry.name for entry in shipped.parent.iterdir()] == ["config.yaml"]
+    CHECK.assertEqual([entry.name for entry in shipped.parent.iterdir()], ["config.yaml"])
+
+
+def test_a_change_made_meanwhile_in_an_editor_is_kept(shipped):
+    file = ConfigFile(shipped)
+    ConfigFile(shipped).change("asr.engine", "parakeet")
+    file.change("nllb.num_beams", 3)
+    CHECK.assertEqual((ConfigFile(shipped).get("asr.engine").value, file.get("nllb.num_beams").value), ("parakeet", 3))
+
+
+def test_a_setting_that_was_not_saved_is_not_in_force(shipped, monkeypatch):
+    file = ConfigFile(shipped)
+    monkeypatch.setattr(config_edit.os, "replace", lambda *_args: (_ for _ in ()).throw(PermissionError("open elsewhere")))
+    with pytest.raises(Refused):
+        file.change("asr.engine", "canary")
+    CHECK.assertEqual(asr_settings.active_engine(), "auto")

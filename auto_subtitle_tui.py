@@ -16,8 +16,9 @@ def main():
     outcome = launch.run(sys.argv[1:])
     if not isinstance(outcome, launch.PlainConsole):
         return outcome
-    sys.argv[1:] = outcome.argv
-    return importlib.import_module("auto_subtitle").main()
+    with launch.console_argv(outcome) as arguments:
+        sys.argv[1:] = arguments
+        return importlib.import_module("auto_subtitle").main()
 
 
 if __name__ == "__main__":

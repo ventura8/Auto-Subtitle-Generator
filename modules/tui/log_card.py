@@ -53,5 +53,10 @@ class LogCard(Vertical):
         self.latest = line.strip() or self.latest
         self._show_latest()
 
+    def error_or_latest(self):
+        """What the log says about a failure: its last error, given once so that no later file gets it, else its last line."""
+        said, self.error = self.error or self.latest, ""
+        return said
+
     def _show_latest(self):
         self.query_one("#latest", Static).update(wording.plain("" if self.expanded else self.latest))

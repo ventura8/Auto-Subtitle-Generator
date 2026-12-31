@@ -113,6 +113,12 @@ class Run:
             if self.current is not None and self.current.step() == step:
                 self.current.phases.own_progress(share)
 
+    def note_error(self, text):
+        """An error of the file under way."""
+        with self.lock:
+            if self.current is not None:
+                self.report.reason(self.current.path, text)
+
     def end_file(self, path, state):
         """``path`` is finished."""
         with self.lock:
@@ -216,6 +222,12 @@ def end_file(path, state):
     """``path`` is finished."""
     if "run" in _ACTIVE:
         _ACTIVE["run"].end_file(path, state)
+
+
+def note_log(level, message):
+    """A line was logged; an error is the reason of the file under way, should it fail."""
+    if level == "ERROR" and "run" in _ACTIVE:
+        _ACTIVE["run"].note_error(str(message))
 
 
 def note_bar(prefix, done, total):
