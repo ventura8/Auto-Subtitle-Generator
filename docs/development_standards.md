@@ -10,13 +10,12 @@ are extracted into the `modules/` package:
 - **`modules/configuration/config.py`**: Centralized constants, language
   mappings, and YAML loading.
 - **`modules/models.py`**: Hardware-aware AI model management (`ModelManager`,
-  `SystemOptimizer`), including the NVIDIA ASR slot (`get_asr` /
-  `offload_asr`).
+  `SystemOptimizer`), including the NVIDIA ASR slot (`get_asr` / `offload_asr`).
 - **`modules/asr/`** and **`modules/configuration/asr_settings.py`**: NVIDIA
   Canary/Parakeet engines (streaming audio, language vote, routing, decoding,
   filters, cues) and the `asr:` config section / `--asr` override.
-- **`modules/runtime/model_cache.py`**: Centralized model corruption detection and
-  cache-purging auto-recovery for all downloaded AI models and tokenizers.
+- **`modules/runtime/model_cache.py`**: Centralized model corruption detection
+  and cache-purging auto-recovery for all downloaded AI models and tokenizers.
 - **`modules/utils.py`** plus focused subpackages in `modules/media/`,
   `modules/pipeline/`, `modules/runtime/`, and `modules/subtitles/`: reusable
   IO, FFmpeg, orchestration helpers, logging, and subtitle persistence.
@@ -27,14 +26,16 @@ are extracted into the `modules/` package:
 
 - **Windows**: Users run `install_dependencies.ps1` (PowerShell).
 - **Linux / macOS**: Users run `install_dependencies.sh` (Bash).
-- Both scripts install **PyTorch Stable** (with CUDA 13.2 support on Linux/Windows)
-  and `faster-whisper`; compatibility runtimes remain isolated from the CUDA 13
-  libraries.
+- Both scripts install **PyTorch Stable** (with CUDA 13.2 support on
+  Linux/Windows) and `faster-whisper`; compatibility runtimes remain isolated
+  from the CUDA 13 libraries.
 
 ### Execution
 
 - **Drag & Drop**: Primary user interaction (handled via `sys.argv`).
 - **Command Line**: `python auto_subtitle.py <path_to_video>`.
+- **Text Interface**: `python auto_subtitle_tui.py` (what the launchers run),
+  see [text_interface.md](text_interface.md).
 
 ## Quality Control & Guidelines
 
@@ -46,20 +47,20 @@ are extracted into the `modules/` package:
      `modules/asr/*.py` and `modules/configuration/asr_settings.py`).
    - Real-library checks of the NVIDIA engines live in
      `tests/e2e/test_real_nvidia_asr.py` (subprocesses, because `conftest.py`
-     mocks torch/transformers in-process); `ASG_E2E_NVIDIA_ASR=1` adds the
-     real checkpoints. CI runs them in the `e2e_nvidia_asr` job.
+     mocks torch/transformers in-process); `ASG_E2E_NVIDIA_ASR=1` adds the real
+     checkpoints. CI runs them in the `e2e_nvidia_asr` job.
    - ASR benchmark: `python -m tests.tools.asr_benchmark` (optional `bench`
-     Poetry group for VoxPopuli); it writes only to `--out` and the Hugging
-     Face cache.
+     Poetry group for VoxPopuli); it writes only to `--out` and the Hugging Face
+     cache.
    - Badge and reports are generated automatically on every test run.
 1. **Linting & Code Quality**:
-   - **Strict Complexity Limit**: All functions must be Radon **grade A
-     (CC 1-5)**; the gate fails on any B-F line. Ruff's mccabe
-     (`max-complexity = 9`) and flake8 `--max-complexity=9` are only
-     backstops. Every file must also keep maintainability index grade A.
+   - **Strict Complexity Limit**: All functions must be Radon **grade A (CC
+     1-5)**; the gate fails on any B-F line. Ruff's mccabe
+     (`max-complexity = 9`) and flake8 `--max-complexity=9` are only backstops.
+     Every file must also keep maintainability index grade A.
    - **Heavy Libraries**: `torch`, `transformers`, `faster_whisper`, `numpy`,
-     `soundfile` and `huggingface_hub` are imported only through `importlib`
-     or `load_optional_torch()`, never at module top level, so the gate runs
+     `soundfile` and `huggingface_hub` are imported only through `importlib` or
+     `load_optional_torch()`, never at module top level, so the gate runs
      without the `ml` group.
    - **Zero Suppressions**: Do **NOT** use `# noqa`, `# type: ignore`, warning
      ignore filters, or linter/type checker ignore knobs. If code fails checks,
@@ -80,12 +81,12 @@ are extracted into the `modules/` package:
      rather than invoking the PowerShell script.
    - **CI Security Defaults**: Workflow permissions default to read-only
      repository contents and checkout steps disable persisted credentials.
-     Poetry installs wheels only (`POETRY_INSTALLER_ONLY_BINARY=":all:"`), so
-     no dependency's setup script runs on a runner, with one exception: `diffq`,
+     Poetry installs wheels only (`POETRY_INSTALLER_ONLY_BINARY=":all:"`), so no
+     dependency's setup script runs on a runner, with one exception: `diffq`,
      which publishes no wheel, builds from its pinned sdist
-     (`POETRY_INSTALLER_NO_BINARY`) in the Linux ML job, and its build code
-     does run there. Add a package to that exception only when it has no wheel
-     for the runner.
+     (`POETRY_INSTALLER_NO_BINARY`) in the Linux ML job, and its build code does
+     run there. Add a package to that exception only when it has no wheel for
+     the runner.
    - **Docker Build Context**: `docker/Dockerfile.ubuntu` copies an explicit
      list of files and directories, never `COPY . /app`, so local secrets,
      caches and media can't leak into the image. Extend the list when the

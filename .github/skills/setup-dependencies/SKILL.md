@@ -20,4 +20,5 @@ Bring the local machine to a functional, GPU-accelerated state for Auto-Subtitle
 ```powershell
 .\install_dependencies.ps1
 poetry run python auto_subtitle.py --help
+poetry run python auto_subtitle_tui.py --version
 ```

@@ -2,6 +2,8 @@
 
 ## Separation of Responsibilities
 
+- The text interface (`auto_subtitle_tui.py`, `modules/tui/`) holds no pipeline
+  logic: it starts `auto_subtitle.py` as a child and falls back to it.
 - Keep `auto_subtitle.py` strictly as an orchestrator (CLI arguments, batch
   loops, high-level staging).
 - Put reusable business logic under `modules/`.

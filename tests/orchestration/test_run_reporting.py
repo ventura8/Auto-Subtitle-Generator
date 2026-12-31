@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 from argparse import Namespace
 from unittest.mock import MagicMock
 
@@ -96,3 +97,26 @@ def test_the_innermost_chosen_folder_is_the_trusted_one(tmp_path):
         assert input_binding._split_trusted(str(tmp_path / "b" / "c.mp4"))[1] == ["b", "c.mp4"]
     finally:
         input_binding.set_input_root(None)
+
+
+def test_a_damaged_video_fails_alone_and_says_why(videos, monkeypatch):
+    said = []
+
+    def refuse(*_args, **_options):
+        raise subprocess.CalledProcessError(183, ["ffmpeg"])
+
+    monkeypatch.setattr("modules.media.ffmpeg_utils.run_ffmpeg_progress", refuse)
+    monkeypatch.setattr("modules.media.ffmpeg_utils.get_audio_duration", lambda _path: 0.0)
+    monkeypatch.setattr(auto_subtitle, "log", lambda message, *_args: said.append(message))
+    monkeypatch.setattr(auto_subtitle.config, "load_config", lambda *_args: True)
+    monkeypatch.setattr(auto_subtitle.config, "USE_VOCAL_SEPARATION", False)
+    assert auto_subtitle.process_video(str(videos[0]), MagicMock()) == (None, None, None)
+    assert "FFmpeg could not read its sound (exit status 183)" in "".join(said)
+
+
+def test_a_failed_mux_is_no_crash(videos, monkeypatch):
+    def refuse(*_args):
+        raise subprocess.CalledProcessError(1, ["ffmpeg"])
+
+    monkeypatch.setattr(auto_subtitle, "_run_mux", refuse)
+    assert auto_subtitle.embed_subtitles(str(videos[0]), [("a.srt", "en", "English")]) is None

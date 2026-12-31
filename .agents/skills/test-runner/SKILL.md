@@ -69,7 +69,32 @@ $coverageFiles = @(
     "modules/asr/pipeline.py",
     "modules/asr/routing.py",
     "modules/asr/tdt_guard.py",
-    "modules/configuration/asr_settings.py"
+    "modules/configuration/asr_settings.py",
+    "auto_subtitle_tui.py",
+    "modules/configuration/cli.py",
+    "modules/configuration/config_edit.py",
+    "modules/media/path_drop.py",
+    "modules/runtime/console_check.py",
+    "modules/runtime/os_accent.py",
+    "modules/runtime/parent_watch.py",
+    "modules/runtime/run_phases.py",
+    "modules/runtime/run_report.py",
+    "modules/runtime/run_status.py",
+    "modules/tui/app.py",
+    "modules/tui/browse.py",
+    "modules/tui/dialogs.py",
+    "modules/tui/drop_field.py",
+    "modules/tui/file_queue.py",
+    "modules/tui/gate.py",
+    "modules/tui/launch.py",
+    "modules/tui/log_card.py",
+    "modules/tui/run_card.py",
+    "modules/tui/runner.py",
+    "modules/tui/running.py",
+    "modules/tui/settings.py",
+    "modules/tui/shell.py",
+    "modules/tui/theme.py",
+    "modules/tui/wording.py"
 )
 
 foreach ($file in $coverageFiles) {

@@ -65,10 +65,14 @@ class RunningShell(Shell):
             self.query_one(RunCard).note(line)
 
     def _note_failures(self):
-        """A file that has just failed takes the last error as its reason: the child prints it before it reports."""
+        """A file that has just failed takes the last error as its reason: the child prints it before it reports.
+
+        A child that crashed printed no error of its own; its last line then says what happened.
+        """
+        log = self.query_one(LogCard)
         failed = [entry.path for entry in self.queue.having(FAILED) if entry.path not in self.notes]
         for path in failed:
-            self.notes[path] = self.query_one(LogCard).error
+            self.notes[path] = log.error or log.latest
 
     def _take_report(self, report):
         if not report or report == self.last_report:
@@ -99,6 +103,7 @@ class RunningShell(Shell):
         stopped = self.run_child.stop_asked
         self._drop_question()
         self._settle(self.run_child, stopped)
+        self._note_failures()
         self._finish_run()
         if self.queue.having(WAITING) and not stopped:
             self._start()

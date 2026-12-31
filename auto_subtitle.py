@@ -19,6 +19,7 @@ import importlib
 import logging
 import multiprocessing
 import os
+import subprocess
 import sys
 import time
 
@@ -290,7 +291,7 @@ def embed_subtitles(video_path, srt_files, src_lang=None):
         work_dir = workdir.ensure_work_dir(dir_name, name_no_ext)
         with utils.ffmpeg_output(output_path, scratch_dir=work_dir) as output:
             _run_mux(output, (video_path, srt_files, normalized_ext, src_lang))
-    except (OSError, RuntimeError, ValueError) as e:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
         log(f"Embedding failed: {e}", "ERROR")
         return None
     return output_path
@@ -572,7 +573,7 @@ def process_video(video_path, model_mgr, forced_lang=None, forced_prompt=None):
             result = _process_video_pipeline(video_path, model_mgr, pipeline_context)
         return result
 
-    except (RuntimeError, OSError, ValueError, TypeError, KeyError) as e:
+    except (RuntimeError, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as e:
         log(f"Processing failed for {video_path}: {e}", "ERROR")
         return None, None, None
 

@@ -60,8 +60,8 @@ groups per process session.
 The hosted ASG Errors application also removes `.user` during ingestion with
 `del(.user)`, appended after the existing exception-grouping transformation.
 This prevents Better Stack's ingestion enrichment from retaining a client IP in
-the stored exception. Its application-log transformation removes `.user` too.
-A fresh synthetic exception verified that the stored event has no user field.
+the stored exception. Its application-log transformation removes `.user` too. A
+fresh synthetic exception verified that the stored event has no user field.
 These transformations apply to new events, not historical records.
 
 Logs contain fixed event names (`session_started`, `session_finished`,
@@ -80,6 +80,10 @@ exceptions logged at ERROR/CRITICAL are reported while their traceback is
 active. Uncaught entrypoint exceptions are captured and re-raised. Native
 crashes, forced termination and third-party background-thread failures are not
 guaranteed to be captured. Telemetry does not change application exit codes.
+
+The text interface (`auto_subtitle_tui.py`) starts no exporter. The run it
+starts does, with the same contract, and what that run reports to the interface
+stays in a private local file.
 
 ## Delivery and operations
 
