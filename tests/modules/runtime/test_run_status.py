@@ -186,3 +186,16 @@ def test_a_report_that_cannot_be_written_or_read(tmp_path):
     run_report.Report(tmp_path / "no" / "report.json", ["a"]).write()
     (tmp_path / "list.json").write_text(json.dumps([1]), encoding="utf-8")
     CHECK.assertTrue(run_report.read(tmp_path / "gone.json") == run_report.read(tmp_path / "list.json") == {})
+
+
+def test_an_old_worker_file_that_stays_is_not_heard_again(run, monkeypatch):
+    files, read = run
+    run_status.start_file(files[0])
+    _as_worker(monkeypatch, "  [Translate 2/4] French (fra_Latn)", 1, 2)
+
+    def denied(_path, missing_ok):
+        raise PermissionError(f"in use {missing_ok}")
+
+    monkeypatch.setattr(run_status.Path, "unlink", denied)
+    run_status.enter(TRANSLATE)
+    CHECK.assertEqual(read()["activity"], "Translating the subtitles")

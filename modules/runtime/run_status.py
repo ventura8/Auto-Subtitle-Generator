@@ -104,8 +104,12 @@ class Run:
         """The file under way reached ``step``."""
         with self.lock:
             if self.current is not None:
-                self.worker_file.unlink(missing_ok=True)
                 self.current.enter(step)
+                try:
+                    self.worker_file.unlink(missing_ok=True)
+                except OSError:
+                    # Still there: what it says is old, and is not to be heard again.
+                    self.current.heard = run_report.read(self.worker_file)
 
     def own_progress(self, step, share):
         """``step`` is this far; no news unless it is the one under way."""

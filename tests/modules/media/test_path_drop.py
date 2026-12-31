@@ -77,4 +77,4 @@ def test_an_unknown_system_is_asked_and_quotes_that_do_not_close_are_text(videos
 
 
 def test_text_no_path_can_hold_does_not_exist():
-    CHECK.assertIs(path_drop._exists("a\0b"), False)
+    CHECK.assertIs(path_drop.exists("a\0b"), False)

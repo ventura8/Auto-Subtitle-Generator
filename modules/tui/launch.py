@@ -3,7 +3,6 @@
 import contextlib
 import importlib
 import os
-import tempfile
 from collections import namedtuple
 from pathlib import Path
 
@@ -59,18 +58,6 @@ def run(argv, environ=None):
         print(f">> Plain console: the text interface could not be loaded ({trouble.text()}).")
         return PlainConsole(argv)
     return _open(app_class, argv, args, environ)
-
-
-@contextlib.contextmanager
-def console_argv(plain):
-    """The arguments of the plain console; the entries go in a private list, which keeps the folder each was chosen by."""
-    if not plain.entries:
-        yield plain.argv
-        return
-    with tempfile.TemporaryDirectory(prefix="asg-ui-") as folder:
-        listed = Path(folder) / "files.json"
-        cli.write_list(listed, plain.entries)
-        yield [*plain.argv, "--files-from", str(listed)]
 
 
 def _take_settings(args):

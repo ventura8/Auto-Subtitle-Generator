@@ -8,6 +8,7 @@ when it is needed here: it brings PyTorch, and this process stays open for as lo
 import importlib
 import sys
 
+from modules.configuration import cli
 from modules.tui import launch
 
 
@@ -16,9 +17,9 @@ def main():
     outcome = launch.run(sys.argv[1:])
     if not isinstance(outcome, launch.PlainConsole):
         return outcome
-    with launch.console_argv(outcome) as arguments:
-        sys.argv[1:] = arguments
-        return importlib.import_module("auto_subtitle").main()
+    cli.hand_over(outcome.entries)
+    sys.argv[1:] = outcome.argv
+    return importlib.import_module("auto_subtitle").main()
 
 
 if __name__ == "__main__":

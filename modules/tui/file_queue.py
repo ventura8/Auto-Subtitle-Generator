@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from modules.media import file_utils
+from modules.media import file_utils, path_drop
 from modules.runtime import run_report
 
 WAITING, RUNNING, DONE, FAILED = run_report.QUEUED, run_report.RUNNING, run_report.DONE, run_report.FAILED
@@ -97,8 +97,8 @@ class Queue:
 
         ``roots`` names the folder a path was chosen by, where that is known.
         """
-        added = Added(missing=tuple(path for path in paths if not path.exists()))
-        for path in filter(Path.exists, paths):
+        added = Added(missing=tuple(path for path in paths if not path_drop.exists(path)))
+        for path in filter(path_drop.exists, paths):
             self._add_chosen(Path(os.path.abspath(path)), (roots or {}).get(path), added)
         return added
 

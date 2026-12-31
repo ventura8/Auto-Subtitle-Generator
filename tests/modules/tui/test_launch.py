@@ -139,10 +139,8 @@ def test_a_breakdown_hands_the_files_to_the_plain_console(fake, monkeypatch, tmp
     listed = tmp_path / "list.json"
     cli.write_list(listed, [SimpleNamespace(path=Path("/v/sub/a.mp4"), root=Path("/v"))])
     plain = launch.run(["--no-pause", "--files-from", str(listed), "--lang", "ro", "--cpu"], {})
-    with launch.console_argv(plain) as arguments:
-        CHECK.assertEqual(arguments[:2], ["--cpu", "--lang=ro"])
-        CHECK.assertEqual(cli.selected(cli.parse(arguments)), [(str(Path("/v/sub/a.mp4")), str(Path("/v")))])
-    CHECK.assertFalse(Path(arguments[-1]).exists())
+    CHECK.assertEqual(plain.argv, ["--cpu", "--lang=ro"])
+    CHECK.assertEqual([(entry.path, entry.root) for entry in plain.entries], [(Path("/v/sub/a.mp4"), Path("/v"))])
     CHECK.assertTrue(fake.last.closed)
     CHECK.assertIn("Going on in the plain console", capsys.readouterr().out)
 
@@ -166,10 +164,12 @@ def test_the_entry_point(monkeypatch):
     CHECK.assertEqual(auto_subtitle_tui.main(), 1)
     seen = []
     monkeypatch.setattr(auto_subtitle_tui.sys, "argv", ["auto_subtitle_tui.py", "--no-tui", "a.mp4"])
-    monkeypatch.setattr(launch, "run", lambda _argv: launch.PlainConsole(["a.mp4"]))
+    monkeypatch.setattr(launch, "run", lambda _argv: launch.PlainConsole(["a.mp4"], [SimpleNamespace(path="/v/sub/b.mp4", root="/v")]))
+    monkeypatch.setattr(cli, "_HANDED_OVER", [])
     monkeypatch.setattr(auto_subtitle, "main", lambda: seen.append(list(auto_subtitle_tui.sys.argv)) or 2)
     CHECK.assertEqual(auto_subtitle_tui.main(), 2)
     CHECK.assertEqual(seen, [["auto_subtitle_tui.py", "a.mp4"]])
+    CHECK.assertEqual(cli.selected(cli.parse(["a.mp4"])), [("a.mp4", None), ("/v/sub/b.mp4", "/v")])
 
 
 def test_both_launchers_open_it():

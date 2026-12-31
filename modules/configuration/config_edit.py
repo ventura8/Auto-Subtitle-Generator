@@ -216,8 +216,11 @@ class ConfigFile:
         return [Setting(key, value) for key, value in (found | {**defaults, **found}).items()]
 
     def get(self, key):
-        """One setting."""
-        return next(setting for setting in self.all() if setting.key == key)
+        """One setting; Refused when the file no longer has it."""
+        found = next((setting for setting in self.all() if setting.key == key), None)
+        if found is None:
+            raise Refused(f"{key} is no longer in {self.path.name}")
+        return found
 
     def comment(self, key):
         """What the file says about a setting: the comment above it, else the one above its section."""

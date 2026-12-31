@@ -17,6 +17,10 @@ FLAGS = ("cpu",)
 VALUES = ("lang", "prompt", "asr")
 
 
+# What the interface leaves to the plain console of this same process, each with its folder.
+_HANDED_OVER: list[Selected] = []
+
+
 def build_parser():
     """The parser of both entry points."""
     parser = argparse.ArgumentParser(description="Auto Subtitle Generator")
@@ -55,11 +59,16 @@ def _as_option(name, value):
     return f"--{name}" if value is True else f"--{name}={value}"
 
 
+def hand_over(entries):
+    """The next run in this process subtitles these too: an interface that broke down leaves them to the plain console."""
+    _HANDED_OVER[:] = [Selected(str(entry.path), str(entry.root)) for entry in entries]
+
+
 def selected(args):
-    """Every file and folder named on the command line, then those in ``--files-from``."""
+    """Every file and folder named on the command line, those in ``--files-from``, and those handed over."""
     given = vars(args)
     named = [Selected(path, None) for path in (args.input_path, *(given.get("more_paths") or ())) if path]
-    return named + (read_list(given["files_from"]) if given.get("files_from") else [])
+    return named + (read_list(given["files_from"]) if given.get("files_from") else []) + _HANDED_OVER
 
 
 def read_list(path):

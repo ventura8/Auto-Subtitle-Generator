@@ -86,7 +86,7 @@ class SubtitleApp(RunningShell):
 
     def _take_text(self, text):
         paths = path_drop.paths_in(text)
-        found = any(path.exists() for path in paths)
+        found = any(map(path_drop.exists, paths))
         field = self.query_one(PathInput)
         if found:
             field.value = ""

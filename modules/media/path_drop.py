@@ -41,7 +41,8 @@ def _unquoted(text):
     return text
 
 
-def _exists(text):
+def exists(text):
+    """Whether there is something at the path; one the system cannot even look at, as an overlong one, is not there."""
     try:
         return bool(text) and Path(text).exists()
     except (OSError, ValueError):
@@ -63,12 +64,12 @@ def _line_paths(line, windows):
     """One line's paths: the line itself when it exists, else its quoted or escaped parts."""
     line = line.strip().removeprefix("& ").strip()
     whole = _from_uri(_unquoted(line))
-    if _exists(whole):
+    if exists(whole):
         return [whole]
     tokens = _windows_tokens(line) if windows else _posix_tokens(line)
     parts = list(map(_from_uri, tokens))
     # An unquoted name with a space in it that does not exist is reported whole, not as its pieces.
-    return parts if any(map(_exists, parts)) else [whole]
+    return parts if any(map(exists, parts)) else [whole]
 
 
 def paths_in(text, windows=None):

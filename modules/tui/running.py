@@ -34,10 +34,12 @@ class RunningShell(Shell):
             self._start()
 
     def _start(self):
-        self.run_child, self.last_report = self.start_run(self.queue.having(WAITING)), {}
+        waiting, self.last_report = self.queue.having(WAITING), {}
         self.query_one(LogCard).error = ""
-        self.notes = {path: note for path, note in self.notes.items() if path not in self.run_child.files}
+        for entry in waiting:
+            self.notes.pop(entry.path, None)
         try:
+            self.run_child = self.start_run(waiting)
             self.run_child.start()
         except OSError as exc:
             self._finish_run()

@@ -398,3 +398,23 @@ def test_enter_in_the_settings_starts_nothing(videos, monkeypatch, tmp_path):
         CHECK.assertIn("length_penalty: 1.4", (tmp_path / "config.yaml").read_text(encoding="utf-8"))
 
     drive(steps)
+
+
+def test_a_path_the_system_cannot_look_at_is_not_found(videos):
+    async def steps(app, _pilot):
+        app.post_message(events.Paste("/" + "a" * 300))
+        await _pilot.pause()
+        CHECK.assertIn("Not found", app.said)
+
+    drive(steps)
+    CHECK.assertTrue(videos)
+
+
+def test_a_run_without_a_temporary_folder_does_not_start(videos):
+    def refuse(_entries, options):
+        raise OSError(f"no space left {options}")
+
+    async def steps(app, _pilot):
+        CHECK.assertEqual((app.phase, app.run_child, "Could not start" in app.said), (shell.QUEUE, None, True))
+
+    drive(steps, videos, run_class=refuse)

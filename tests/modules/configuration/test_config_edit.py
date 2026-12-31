@@ -207,3 +207,10 @@ def test_a_setting_that_was_not_saved_is_not_in_force(shipped, monkeypatch):
     with pytest.raises(Refused):
         file.change("asr.engine", "canary")
     CHECK.assertEqual(asr_settings.active_engine(), "auto")
+
+
+def test_a_setting_an_editor_took_out_meanwhile_is_refused(write):
+    file = write("mine: 3\nother: 4\n")
+    file.path.write_text("other: 4\n", encoding="utf-8")
+    with pytest.raises(Refused, match="no longer in"):
+        file.change("mine", 5)
