@@ -13,7 +13,6 @@ Prerequisites:
     Run 'install_dependencies.ps1' to setup the environment.
 """
 
-import argparse
 import contextlib
 import gc
 import importlib
@@ -24,15 +23,15 @@ import sys
 import time
 
 from modules import models, utils, workdir
-from modules.configuration import asr_settings, config
-from modules.configuration.version import __version__
+from modules.configuration import asr_settings, cli, config
 from modules.media.ffmpeg_utils import build_primary_media_metadata_args
 from modules.media.input_binding import bind_input, is_link, media_source, set_input_root
 from modules.models import OPTIMIZER, ModelManager
 from modules.pipeline.transcription import transcribe_video_audio
 from modules.pipeline.translation import translate_segments
-from modules.runtime import nvidia_paths, telemetry
+from modules.runtime import nvidia_paths, parent_watch, run_phases, run_report, run_status, telemetry
 from modules.runtime.bootstrap import bootstrap_cpu_env, force_cpu_only_env
+from modules.runtime.logging_utils import stop_for_lost_parent
 from modules.safe_io import atomic_text_writer
 from modules.subtitles.discovery import find_existing_srt_languages, is_usable_language, prioritize_recorded_language
 from modules.utils import log, print_progress_bar
@@ -276,6 +275,7 @@ def embed_subtitles(video_path, srt_files, src_lang=None):
     """Embeds all subtitle tracks into the video container using FFmpeg."""
     if not srt_files:
         return None
+    run_status.enter(run_phases.MUX)
 
     dir_name = os.path.dirname(video_path) or "."
     file_name = os.path.basename(video_path)
@@ -494,6 +494,7 @@ def _run_translation_step(segments, src_lang, model_mgr, pipeline_context):
         "base_name": pipeline_context["base_name"],
         "reuse_outputs": not pipeline_context.get("input_changed", False),
     }
+    run_status.enter(run_phases.TRANSLATE)
     try:
         model_mgr.offload_whisper()
         model_mgr.offload_asr()
@@ -557,6 +558,7 @@ def process_video(video_path, model_mgr, forced_lang=None, forced_prompt=None):
         # Hold the input open so the resume decision, FFprobe and FFmpeg all see the file
         # validated here, not whatever the pathname resolves to later.
         with bind_input(video_path):
+            run_status.know_length(lambda: utils.get_audio_duration(video_path))
             # Resume state must belong to this exact input, not an earlier file of the same name.
             binding = workdir.bind_work_dir_to_source(folder, base_name, video_path)
             pipeline_context = {
@@ -597,18 +599,33 @@ def _finish_temp_hygiene(folder, base_name, video_filename, result):
 
 def parse_cli_args(cli_args=None):
     """Parses command line arguments for the application."""
-    parser = argparse.ArgumentParser(description="Auto Subtitle Generator")
-    parser.add_argument("--version", action="version", version=f"Auto-Subtitle-Generator v{__version__}")
-    parser.add_argument("input_path", nargs="?", help="Video file or folder path")
-    parser.add_argument("--lang", help="Force source language (e.g., 'en', 'ro')")
-    parser.add_argument("--prompt", help="Custom initial prompt for Whisper")
-    parser.add_argument("--cpu", action="store_true", help="Force CPU usage")
-    parser.add_argument(
-        "--asr",
-        choices=asr_settings.ENGINES,
-        help="Speech recognition engine (overrides asr.engine): whisper, canary, parakeet, or auto (route by language)",
-    )
-    return parser.parse_args(cli_args)
+    return cli.parse(cli_args)
+
+
+def _chosen_inputs(args):
+    """The files and folders named on the command line, or typed at the prompt when none are."""
+    named = cli.selected(args)
+    if not named:
+        return [cli.Selected(path, None) for path in utils.prompt_input_paths()]
+    return [cli.Selected(utils.resolve_input_path(item.path), item.root) for item in named]
+
+
+def _collect_inputs(chosen):
+    """Every video of the chosen inputs, each once; a missing input is an error only when it leaves none."""
+    found, missing = {}, None
+    for item in chosen:
+        try:
+            found.update(dict.fromkeys(utils.collect_video_files(item.path)))
+        except FileNotFoundError as error:
+            missing = error
+    if missing is not None and not found:
+        raise missing
+    return list(found)
+
+
+def _root_of(item):
+    """The folder a chosen input stands for."""
+    return item.root or (item.path if os.path.isdir(item.path) else os.path.dirname(item.path))
 
 
 def get_input_files(parsed_args=None):
@@ -618,10 +635,10 @@ def get_input_files(parsed_args=None):
     if args.cpu:
         force_cpu_only_env()
 
-    path = utils.resolve_input_path(args.input_path)
-    files = utils.collect_video_files(path)
-    # Everything below the selected folder is opened without following links at bind time.
-    set_input_root(path if os.path.isdir(path) else os.path.dirname(path))
+    chosen = _chosen_inputs(args)
+    files = _collect_inputs(chosen)
+    # Everything below the selected folders is opened without following links at bind time.
+    set_input_root(*dict.fromkeys(map(_root_of, chosen)))
 
     return files, args.lang, args.prompt
 
@@ -634,11 +651,20 @@ def setup_environment():
     utils.setup_signal_handlers()
 
 
+def _report_state(status, process_result):
+    """What the text interface is told about a finished file; one whose output was there already counts as done."""
+    states = {"succeeded": run_report.DONE, "no_speech": run_report.NO_SPEECH}
+    if status in states:
+        return states[status]
+    return run_report.ALREADY if isinstance(process_result, tuple) and process_result[-1] else run_report.FAILED
+
+
 def _process_batch_video(video_path, index, total_files, process_context):
     """Process one video in a batch and return status plus per-file metrics."""
     model_mgr, forced_lang, forced_prompt = process_context
     print(f"\n[{index + 1}/{total_files}] Processing: {video_path}")
     start_time = time.time()
+    run_status.start_file(video_path)
     # Keep one descriptor bound for the whole item so the summary probe reads the same
     # file as the pipeline; an unbindable input is reported by process_video itself.
     with bind_input(video_path, strict=False) as bound:
@@ -649,6 +675,7 @@ def _process_batch_video(video_path, index, total_files, process_context):
         summary_message, media_seconds, item_stats = utils.build_file_summary(video_path, elapsed_seconds, status, probe=bound is not None)
     telemetry.event("file_finished", elapsed_seconds=elapsed_seconds, media_seconds=media_seconds, **{status: 1})
     log(summary_message, "INFO")
+    run_status.end_file(video_path, _report_state(status, process_result))
     return status, media_seconds, item_stats
 
 
@@ -702,6 +729,7 @@ def main():
     """Initialize environment and process all discovered videos."""
     setup_environment()
     args = parse_cli_args()
+    parent_watch.start_watchdog(stop_for_lost_parent)
 
     _show_startup_banner(args)
 
@@ -717,15 +745,20 @@ def main():
         sys.exit(0)
 
     log(f"Found {len(video_files)} videos to process.", "INFO")
+    with run_status.tracked(video_files, config.USE_VOCAL_SEPARATION, len(config.TARGET_LANGUAGES)):
+        _run_batch(video_files, forced_lang, forced_prompt)
 
+    print("\n[Done] All tasks completed.")
+
+
+def _run_batch(video_files, forced_lang, forced_prompt):
+    """Load the engine and process the videos."""
     print("[AI ENGINE INITIALIZATION]")
     _render_init_progress(0, INIT_TOTAL_STEPS, "Starting", "RUN")
     init_ai_engine()
 
     model_mgr = ModelManager()
     process_video_batch(video_files, model_mgr, forced_lang, forced_prompt)
-
-    print("\n[Done] All tasks completed.")
 
 
 if __name__ == "__main__":

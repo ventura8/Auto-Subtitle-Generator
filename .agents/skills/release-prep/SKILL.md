@@ -118,7 +118,7 @@ running any commit command**:
 ```bash
 poetry check --lock
 git add -A -- pyproject.toml poetry.lock pytest.ini docs/ README.md AGENTS.md \
-  .agents/ .agent/ .github/ docker/ tests/ modules/ auto_subtitle.py \
+  .agents/ .agent/ .github/ docker/ tests/ modules/ auto_subtitle.py auto_subtitle_tui.py \
   install_dependencies.sh install_dependencies.ps1 \
   run_local_pipeline.ps1 run_local_pipeline.sh start.sh .dockerignore
 git diff --cached --stat

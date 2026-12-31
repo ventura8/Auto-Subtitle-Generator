@@ -34,7 +34,7 @@ poetry run pytest tests/orchestration/test_orchestrator.py -v
 ```powershell
 poetry run pytest `
   -o addopts= `
-  --cov=auto_subtitle `
+  --cov=auto_subtitle --cov=auto_subtitle_tui `
   --cov=modules `
   --cov-branch `
   --cov-report=xml `

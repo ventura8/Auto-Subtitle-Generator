@@ -51,32 +51,32 @@ The local pipeline enforces the following strict stages in sequence:
 
 1. **Python Formatting & Linting**:
 
-   - `ruff format --check auto_subtitle.py modules tests`
-   - `ruff check auto_subtitle.py modules tests`
-   - `flake8 auto_subtitle.py modules tests`
-   - `pylint auto_subtitle.py modules tests`
-   - `mypy auto_subtitle.py modules`
+   - `ruff format --check auto_subtitle.py auto_subtitle_tui.py modules tests`
+   - `ruff check auto_subtitle.py auto_subtitle_tui.py modules tests`
+   - `flake8 auto_subtitle.py auto_subtitle_tui.py modules tests`
+   - `pylint auto_subtitle.py auto_subtitle_tui.py modules tests`
+   - `mypy auto_subtitle.py auto_subtitle_tui.py modules`
    - `pyright`
 
 1. **Security Scanning**:
 
-   - `bandit -c pyproject.toml -q -r auto_subtitle.py modules -lll -iii`
+   - `bandit -c pyproject.toml -q -r auto_subtitle.py auto_subtitle_tui.py modules -lll -iii`
    - `pip-audit`
 
 1. **Cyclomatic Complexity & Maintainability Metrics**:
 
-   - `radon cc auto_subtitle.py modules tests -s -a`: Enforces grade **A**
+   - `radon cc auto_subtitle.py auto_subtitle_tui.py modules tests -s -a`: Enforces grade **A**
      (Cyclomatic Complexity 1-5) across all functions; any B-F line fails the
      gate.
-   - `radon mi auto_subtitle.py modules tests -s`: Enforces Maintainability
+   - `radon mi auto_subtitle.py auto_subtitle_tui.py modules tests -s`: Enforces Maintainability
      Index grade **A** for every file.
-   - `radon hal auto_subtitle.py modules tests`: Generates Halstead metrics
+   - `radon hal auto_subtitle.py auto_subtitle_tui.py modules tests`: Generates Halstead metrics
      report.
 
 1. **Test Suite & Code Coverage**:
 
    - Runs `pytest` with
-     `--cov=auto_subtitle --cov=modules --cov-branch --cov-fail-under=90`.
+     `--cov=auto_subtitle --cov=auto_subtitle_tui --cov=modules --cov-branch --cov-fail-under=90`.
    - **Per-file coverage >= 90%**: Explicitly enforces that every individual
      core module achieves >= 90% line and branch coverage:
      - `auto_subtitle.py`

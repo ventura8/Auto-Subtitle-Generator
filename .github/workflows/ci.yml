@@ -85,11 +85,11 @@ jobs:
 
       - name: Run isort import order check
         run: |
-          poetry run isort --check-only --filter-files auto_subtitle.py modules tests
+          poetry run isort --check-only --filter-files auto_subtitle.py auto_subtitle_tui.py modules tests
 
       - name: Run Black format check
         run: |
-          poetry run black --check auto_subtitle.py modules tests
+          poetry run black --check auto_subtitle.py auto_subtitle_tui.py modules tests
 
       - name: Run Taplo format check
         run: |
@@ -97,7 +97,7 @@ jobs:
 
       - name: Run Ruff
         run: |
-          poetry run ruff check modules auto_subtitle.py tests
+          poetry run ruff check modules auto_subtitle.py auto_subtitle_tui.py tests
 
       - name: Run Ruff format check
         run: |
@@ -105,11 +105,11 @@ jobs:
 
       - name: Run Flake8
         run: |
-          poetry run flake8 modules auto_subtitle.py tests
+          poetry run flake8 modules auto_subtitle.py auto_subtitle_tui.py tests
 
       - name: Run Pylint
         run: |
-          poetry run pylint modules auto_subtitle.py
+          poetry run pylint modules auto_subtitle.py auto_subtitle_tui.py
 
       - name: Run Pylint on tests (errors-only)
         run: |
@@ -117,11 +117,11 @@ jobs:
 
       - name: Run mypy
         run: |
-          poetry run mypy auto_subtitle.py modules tests
+          poetry run mypy auto_subtitle.py auto_subtitle_tui.py modules tests
 
       - name: Run pyright
         run: |
-          poetry run pyright auto_subtitle.py modules tests
+          poetry run pyright auto_subtitle.py auto_subtitle_tui.py modules tests
 
       - name: Set up Go
         uses: actions/setup-go@v7.0.0
@@ -148,7 +148,7 @@ jobs:
 
       - name: Run Bandit Security Scan (high severity/high confidence)
         run: |
-          poetry run bandit -c pyproject.toml -q -r auto_subtitle.py modules -lll -iii
+          poetry run bandit -c pyproject.toml -q -r auto_subtitle.py auto_subtitle_tui.py modules -lll -iii
 
       - name: Run dependency vulnerability scan (pip-audit)
         run: |
@@ -161,7 +161,7 @@ jobs:
 
       - name: Run Radon Complexity (A-grade enforced)
         run: |
-          poetry run radon cc auto_subtitle.py modules tests -s -a | tee radon_report.txt
+          poetry run radon cc auto_subtitle.py auto_subtitle_tui.py modules tests -s -a | tee radon_report.txt
 
           {
             echo "## Radon Cyclomatic Complexity"
@@ -178,7 +178,7 @@ jobs:
 
       - name: Run Radon Maintainability Index (A-grade enforced)
         run: |
-          poetry run radon mi auto_subtitle.py modules tests -s | tee radon_mi_report.txt
+          poetry run radon mi auto_subtitle.py auto_subtitle_tui.py modules tests -s | tee radon_mi_report.txt
 
           {
             echo "## Radon Maintainability Index (A-grade enforced)"
@@ -195,7 +195,7 @@ jobs:
 
       - name: Run Radon Halstead Metrics (hal)
         run: |
-          poetry run radon hal auto_subtitle.py modules tests | tee radon_hal_report.txt
+          poetry run radon hal auto_subtitle.py auto_subtitle_tui.py modules tests | tee radon_hal_report.txt
 
           {
             echo "## Radon Halstead Metrics"
@@ -248,7 +248,7 @@ jobs:
 
       - name: Run Tests with Coverage
         run: |
-          poetry run pytest -m "not e2e" --cov=auto_subtitle --cov=modules --cov-branch --cov-report=xml --cov-report=json --cov-report=term --cov-fail-under=90 tests/
+          poetry run pytest -m "not e2e" --cov=auto_subtitle --cov=auto_subtitle_tui --cov=modules --cov-branch --cov-report=xml --cov-report=json --cov-report=term --cov-fail-under=90 tests/
 
       - name: Enforce Per-File Coverage >= 90%
         run: |
@@ -274,6 +274,31 @@ jobs:
           poetry run coverage report --include=modules/asr/routing.py --fail-under=90 -m
           poetry run coverage report --include=modules/asr/tdt_guard.py --fail-under=90 -m
           poetry run coverage report --include=modules/configuration/asr_settings.py --fail-under=90 -m
+          poetry run coverage report --include=auto_subtitle_tui.py --fail-under=90 -m
+          poetry run coverage report --include=modules/configuration/cli.py --fail-under=90 -m
+          poetry run coverage report --include=modules/configuration/config_edit.py --fail-under=90 -m
+          poetry run coverage report --include=modules/media/path_drop.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/console_check.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/os_accent.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/parent_watch.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/run_phases.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/run_report.py --fail-under=90 -m
+          poetry run coverage report --include=modules/runtime/run_status.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/app.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/browse.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/dialogs.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/drop_field.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/file_queue.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/gate.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/launch.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/log_card.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/run_card.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/runner.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/running.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/settings.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/shell.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/theme.py --fail-under=90 -m
+          poetry run coverage report --include=modules/tui/wording.py --fail-under=90 -m
 
       - name: Upload Coverage Artifacts
         uses: actions/upload-artifact@v7.0.1

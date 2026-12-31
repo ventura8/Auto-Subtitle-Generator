@@ -26,5 +26,5 @@ if [[ -z "$VENV_PY" ]]; then
     fi
 fi
 
-exec "$VENV_PY" "$SCRIPT_DIR/auto_subtitle.py" "$@"
+exec "$VENV_PY" "$SCRIPT_DIR/auto_subtitle_tui.py" "$@"
 

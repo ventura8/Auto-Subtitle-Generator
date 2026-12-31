@@ -429,11 +429,17 @@ if not exist ".venv\Scripts\python.exe" (
 )
 set PATH=%PATH%;%~dp0.venv\ffmpeg\bin
 call .venv\Scripts\activate.bat
-python auto_subtitle.py %*
-if errorlevel 1 (
+rem The text interface leaves this file when the person closed it: then there is nothing to keep the window open for.
+set "ASG_TUI_CLOSED_FILE=%TEMP%\asg-closed-%RANDOM%%RANDOM%.txt"
+python auto_subtitle_tui.py %*
+set RC=%ERRORLEVEL%
+if exist "%ASG_TUI_CLOSED_FILE%" (
+    del "%ASG_TUI_CLOSED_FILE%"
+) else if not "%RC%"=="0" (
     echo.
     pause
 )
+exit /b %RC%
 "@
 Set-Content "start.bat" $batContent
 

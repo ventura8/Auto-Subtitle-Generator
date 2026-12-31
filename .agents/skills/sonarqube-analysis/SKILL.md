@@ -61,7 +61,7 @@ repository, leave the code correct and explain why in the review, rather than ad
 
 All analysis settings live in `sonar-project.properties` at the repository root:
 
-- `sonar.sources` — product code (`auto_subtitle.py`, `modules`, `launcher`)
+- `sonar.sources` — product code (`auto_subtitle.py`, `auto_subtitle_tui.py`, `modules`, `launcher`)
 - `sonar.tests` — `tests`, declared separately so test files are not counted as
   uncovered product code
 - `sonar.python.coverage.reportPaths` — `coverage.xml`
@@ -78,7 +78,7 @@ Sonar reads coverage from a file; it never runs the tests itself. A stale or mis
 `coverage.xml` silently reports 0% coverage on new code and fails the gate.
 
 ```bash
-poetry run pytest -m "not e2e" --cov=auto_subtitle --cov=modules --cov-branch --cov-report=xml tests/
+poetry run pytest -m "not e2e" --cov=auto_subtitle --cov=auto_subtitle_tui --cov=modules --cov-branch --cov-report=xml tests/
 ```
 
 ### 2. Run the Scan Locally

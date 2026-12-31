@@ -23,7 +23,7 @@ from .media.ffmpeg_utils import (
 )
 
 # Re-export file utilities
-from .media.file_utils import collect_video_files, resolve_input_path
+from .media.file_utils import collect_video_files, prompt_input_paths, resolve_input_path
 
 # Re-export hardware utilities
 from .media.hardware_utils import get_cpu_name
@@ -137,6 +137,7 @@ __all__ = [
     "format_total_processing_speed",
     # Files
     "collect_video_files",
+    "prompt_input_paths",
     "resolve_input_path",
     "cleanup_temp_files",
     # FFmpeg

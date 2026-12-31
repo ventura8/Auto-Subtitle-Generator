@@ -27,8 +27,8 @@ Always run safe auto-fixers before manual edits:
 
 ```powershell
 # Python code formatting
-poetry run ruff check --fix auto_subtitle.py modules tests
-poetry run ruff format auto_subtitle.py modules tests
+poetry run ruff check --fix auto_subtitle.py auto_subtitle_tui.py modules tests
+poetry run ruff format auto_subtitle.py auto_subtitle_tui.py modules tests
 
 # Markdown documentation formatting
 poetry run mdformat README.md AGENTS.md docs .github .agent .agents
@@ -38,14 +38,14 @@ poetry run mdformat README.md AGENTS.md docs .github .agent .agents
 
 ```powershell
 # Fast syntax & style linting
-poetry run ruff check auto_subtitle.py modules tests
-poetry run flake8 auto_subtitle.py modules tests
+poetry run ruff check auto_subtitle.py auto_subtitle_tui.py modules tests
+poetry run flake8 auto_subtitle.py auto_subtitle_tui.py modules tests
 
 # Deep static analysis (Pylint)
-poetry run pylint auto_subtitle.py modules tests
+poetry run pylint auto_subtitle.py auto_subtitle_tui.py modules tests
 
 # Static Type Checking
-poetry run mypy auto_subtitle.py modules
+poetry run mypy auto_subtitle.py auto_subtitle_tui.py modules
 poetry run pyright
 ```
 
@@ -53,13 +53,13 @@ poetry run pyright
 
 ```powershell
 # Cyclomatic Complexity (Must be grade A, CC 1-5)
-poetry run radon cc -s -n B auto_subtitle.py modules tests
+poetry run radon cc -s -n B auto_subtitle.py auto_subtitle_tui.py modules tests
 
 # Maintainability Index (Must be rank A)
-poetry run radon mi auto_subtitle.py modules tests
+poetry run radon mi auto_subtitle.py auto_subtitle_tui.py modules tests
 
 # Halstead Metrics
-poetry run radon hal auto_subtitle.py modules tests
+poetry run radon hal auto_subtitle.py auto_subtitle_tui.py modules tests
 ```
 
 ### 5. Markdown Linting
@@ -72,7 +72,7 @@ poetry run pymarkdown scan README.md AGENTS.md docs .github .agent .agents
 
 ```powershell
 # Static Application Security Testing (Bandit)
-poetry run bandit -c pyproject.toml -q -r auto_subtitle.py modules -lll -iii
+poetry run bandit -c pyproject.toml -q -r auto_subtitle.py auto_subtitle_tui.py modules -lll -iii
 
 # Known vulnerability scan for dependencies
 poetry run pip-audit

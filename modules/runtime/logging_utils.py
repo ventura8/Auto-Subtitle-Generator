@@ -15,6 +15,7 @@ from ..configuration import config
 from ..configuration.version import __version__
 from ..media.hardware_utils import get_cpu_name
 from . import telemetry
+from .parent_watch import EXIT_PARENT_GONE
 
 # Track active subprocesses for cleanup
 active_subprocesses: list[subprocess.Popen[Any]] = []
@@ -137,6 +138,15 @@ def handle_shutdown(_signum, _frame):
     _cleanup_active_subprocesses()
 
     sys.exit(1)
+
+
+def stop_for_lost_parent():
+    """Ends the run from the watchdog thread: the interface that started it is gone, and its output with it."""
+    with contextlib.suppress(OSError):
+        print("\n[!] The text interface is gone. Stopping...")
+    with contextlib.suppress(OSError):
+        _cleanup_active_subprocesses()
+    os._exit(EXIT_PARENT_GONE)
 
 
 def _reconfigure_streams_utf8():
