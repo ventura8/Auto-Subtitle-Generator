@@ -54,4 +54,5 @@ poetry run python -c "import subprocess; from modules.media.ffmpeg_utils import 
 
 ```powershell
 poetry run python auto_subtitle.py --help
+poetry run python auto_subtitle_tui.py --version
 ```

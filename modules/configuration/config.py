@@ -847,11 +847,21 @@ def _read_config_yaml(config_path: str, yaml_module: Any) -> dict[str, Any]:
         return yaml_module.safe_load(file_handle)
 
 
-def _apply_loaded_config(config_data: dict[str, Any], optimizer: Any, logger_func: Any) -> None:
+def try_settings(config_data: dict[str, Any], optimizer: Any, logger_func: Any) -> None:
+    """Apply already parsed settings as ``load_config`` would, but never ask for a Hugging Face login.
+
+    The settings screen judges a new value with it before saving; a value the loader rejects raises.
+    """
+    _reset_config_defaults()
+    _apply_loaded_config(config_data, optimizer, logger_func, with_login=False)
+
+
+def _apply_loaded_config(config_data: dict[str, Any], optimizer: Any, logger_func: Any, with_login: bool = True) -> None:
     """Apply parsed config values to runtime globals and optimizer settings."""
     _load_base_config_snippet(config_data, logger_func)
     _load_type_and_model_config(config_data, logger_func)
-    _configure_hf_runtime(config_data)
+    if with_login:
+        _configure_hf_runtime(config_data)
     _load_optional_engine_tuning(config_data, optimizer, logger_func)
     # Last, and never raising, so a bad asr: section cannot undo the sections above.
     asr_settings.load(config_data, logger_func)

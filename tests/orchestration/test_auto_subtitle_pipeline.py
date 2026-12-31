@@ -350,7 +350,7 @@ class TestCoverageAutoSubtitle(unittest.TestCase):
     def test_get_input_files_defaults_to_input_folder(self):
         args = MagicMock(input_path=None, cpu=False, lang=None, prompt=None)
         with (
-            patch("argparse.ArgumentParser.parse_args", return_value=args),
+            patch("argparse.ArgumentParser.parse_intermixed_args", return_value=args),
             patch("builtins.input", return_value=""),
             patch("os.path.isfile", return_value=False),
             patch("os.path.isdir", return_value=True),
@@ -377,7 +377,10 @@ class TestCoverageAutoSubtitle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for name in ("vid.mp4", "vid_multilang.mp4"):
                 open(os.path.join(folder, name), "wb").close()
-            with patch("argparse.ArgumentParser.parse_args", return_value=MagicMock(input_path=folder, cpu=False, lang=None, prompt=None)):
+            with patch(
+                "argparse.ArgumentParser.parse_intermixed_args",
+                return_value=MagicMock(input_path=folder, cpu=False, lang=None, prompt=None),
+            ):
                 files, _, _ = auto_subtitle.get_input_files()
             self.assertEqual([os.path.basename(f) for f in files], ["vid.mp4"])
 
@@ -434,14 +437,17 @@ class TestCoverageAutoSubtitle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             open(os.path.join(folder, "vid.mp4"), "wb").close()
             with (
-                patch("argparse.ArgumentParser.parse_args", return_value=MagicMock(input_path=folder, cpu=False, lang=None, prompt=None)),
+                patch(
+                    "argparse.ArgumentParser.parse_intermixed_args",
+                    return_value=MagicMock(input_path=folder, cpu=False, lang=None, prompt=None),
+                ),
                 patch("auto_subtitle.set_input_root") as mock_root,
             ):
                 auto_subtitle.get_input_files()
             mock_root.assert_called_once_with(folder)
             with (
                 patch(
-                    "argparse.ArgumentParser.parse_args",
+                    "argparse.ArgumentParser.parse_intermixed_args",
                     return_value=MagicMock(input_path=os.path.join(folder, "vid.mp4"), cpu=False, lang=None, prompt=None),
                 ),
                 patch("auto_subtitle.set_input_root") as mock_root,
@@ -470,7 +476,10 @@ class TestCoverageAutoSubtitle(unittest.TestCase):
 
     def test_get_input_files_not_found(self):
         with (
-            patch("argparse.ArgumentParser.parse_args", return_value=MagicMock(input_path="ghost", cpu=False, lang=None, prompt=None)),
+            patch(
+                "argparse.ArgumentParser.parse_intermixed_args",
+                return_value=MagicMock(input_path="ghost", cpu=False, lang=None, prompt=None),
+            ),
             patch("os.path.isfile", return_value=False),
             patch("os.path.isdir", return_value=False),
         ):

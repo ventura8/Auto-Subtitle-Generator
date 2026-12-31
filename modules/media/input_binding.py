@@ -47,10 +47,10 @@ _DIR_FD_SUPPORTED = _IS_POSIX and os.open in os.supports_dir_fd
 _PRIVATE_COPY_PREFIX = ".asg-input-"
 
 _active_bindings: dict[str, "BoundInput"] = {}
-# Single slot: (pathname form of the selected input directory, its resolved form) or None.
+# For each selected input directory: (its pathname form, its resolved form).
 # Collected paths are matched against the pathname form; the resolved form, taken at
 # selection time, is what gets opened, so a link planted at the root later is refused.
-_trusted_root: list[tuple[str, str] | None] = [None]
+_trusted_roots: list[tuple[str, str]] = []
 
 
 class InputRefusedError(OSError):
@@ -98,13 +98,13 @@ class BoundInput:
             self._private_copy = None
 
 
-def set_input_root(path):
-    """Record the user-selected input directory; everything below it is opened without following links."""
-    if not path:
-        _trusted_root[0] = None
-        return
-    root = os.path.abspath(os.fspath(path))
-    _trusted_root[0] = (root, os.path.realpath(root))
+def set_input_root(*paths):
+    """Record the user-selected input directories; everything below one is opened without following links.
+
+    An empty path or None selects nothing. The innermost comes first: it was chosen itself, so the way to it is trusted.
+    """
+    roots = sorted({os.path.abspath(os.fspath(path)) for path in paths if path}, key=len, reverse=True)
+    _trusted_roots[:] = [(root, os.path.realpath(root)) for root in roots]
 
 
 def is_link(path):
@@ -127,9 +127,7 @@ def is_within(path, root):
 
 def _split_trusted(path):
     """Return ``(trusted directory, [components to open without following links])`` for ``path``."""
-    trusted = _trusted_root[0]
-    if trusted is not None:
-        root, resolved_root = trusted
+    for root, resolved_root in _trusted_roots:
         if path != root and is_within(path, root):
             return resolved_root, os.path.relpath(path, root).split(os.sep)
     return os.path.dirname(path) or os.curdir, [os.path.basename(path)]

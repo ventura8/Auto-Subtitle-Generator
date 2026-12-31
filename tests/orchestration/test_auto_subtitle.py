@@ -461,7 +461,7 @@ class TestAutoSubtitleUltimate(unittest.TestCase):
             self.assertEqual(m_proc.call_count, 1)
             m_proc.assert_called()
 
-    @patch("argparse.ArgumentParser.parse_args")
+    @patch("argparse.ArgumentParser.parse_intermixed_args")
     @patch("builtins.input", return_value="")
     @patch("os.path.isdir", return_value=True)
     @patch("os.path.isfile", return_value=False)

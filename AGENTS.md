@@ -13,9 +13,10 @@ child processes for translation, and `audio-separator` for vocal isolation.
 - **Primary Target OS**: Windows 11 / Windows 10 (PowerShell first,
   cross-platform compatible).
 - **Python Version**: Python `3.12.x` (managed via Poetry).
-- **Core Orchestrator**: `auto_subtitle.py`.
+- **Core Orchestrator**: `auto_subtitle.py`; the launchers open
+  `auto_subtitle_tui.py`, the text interface.
 - **Modular Subpackages**: `modules/` (`asr/`, `configuration/`, `media/`,
-  `pipeline/`, `runtime/`, `subtitles/`), plus `modules/safe_io.py` for
+  `pipeline/`, `runtime/`, `subtitles/`, `tui/`), plus `modules/safe_io.py` for
   symlink-safe sidecar/temp writes, `modules/media/input_binding.py` for
   descriptor-bound input reads, and `modules/workdir.py` for the per-video work
   directory that holds every temporary artifact.
@@ -71,6 +72,31 @@ ______________________________________________________________________
   - `modules/asr/routing.py`
   - `modules/asr/tdt_guard.py`
   - `modules/configuration/asr_settings.py`
+  - `auto_subtitle_tui.py`
+  - `modules/configuration/cli.py`
+  - `modules/configuration/config_edit.py`
+  - `modules/media/path_drop.py`
+  - `modules/runtime/console_check.py`
+  - `modules/runtime/os_accent.py`
+  - `modules/runtime/parent_watch.py`
+  - `modules/runtime/run_phases.py`
+  - `modules/runtime/run_report.py`
+  - `modules/runtime/run_status.py`
+  - `modules/tui/app.py`
+  - `modules/tui/browse.py`
+  - `modules/tui/dialogs.py`
+  - `modules/tui/drop_field.py`
+  - `modules/tui/file_queue.py`
+  - `modules/tui/gate.py`
+  - `modules/tui/launch.py`
+  - `modules/tui/log_card.py`
+  - `modules/tui/run_card.py`
+  - `modules/tui/runner.py`
+  - `modules/tui/running.py`
+  - `modules/tui/settings.py`
+  - `modules/tui/shell.py`
+  - `modules/tui/theme.py`
+  - `modules/tui/wording.py`
 - Each file is listed individually in `run_local_pipeline.sh`,
   `run_local_pipeline.ps1` and `.github/workflows/ci.yml`; a glob would average
   files together and hide a weak one.
@@ -95,8 +121,8 @@ ______________________________________________________________________
   1. Security scans (`bandit`, `pip-audit` over
      `tests/tools/lock_requirements.py`, which selects the lock entries whose
      environment markers apply here). The only accepted advisory is Pillow
-     CVE-2026-137940, until a fixed release exists; never add another without the
-     maintainer's approval.
+     CVE-2026-137940, until a fixed release exists; never add another without
+     the maintainer's approval.
   1. Radon maintainability metrics (`radon cc`, `radon mi`, `radon hal`).
   1. Test suite execution with coverage (`pytest --cov`).
   1. Per-file $\\ge 90%$ coverage verification.
@@ -373,8 +399,8 @@ ______________________________________________________________________
      and mtime. An input whose binding was refused is never probed, not even for
      the batch summary (`build_file_summary(probe=False)`).
    - Compare a path with a root only through `input_binding.is_within`:
-     `os.path.commonpath` raises `ValueError` across Windows drives, and the audio
-     stage under `%TEMP%` is often on another drive than the video.
+     `os.path.commonpath` raises `ValueError` across Windows drives, and the
+     audio stage under `%TEMP%` is often on another drive than the video.
    - Subtitle sidecars are mux inputs read from the same untrusted folder:
      `_collect_generated_srt_tracks` refuses a linked or invalid source *or*
      translated SRT, and `_bind_mux_inputs` binds each one with `bind_input` and
@@ -415,8 +441,8 @@ ______________________________________________________________________
      `source_lang_code` / `target_lang_code`), pad on the left, and cut replies
      at the padded prompt width. **Never** hand-write a prompt string.
    - One reply becomes one single-line cue: a lead-in ("Here's the
-     translation:") is dropped, further paragraphs are joined, and commentary about
-     an unreadable line is replaced by the source text with a warning.
+     translation:") is dropped, further paragraphs are joined, and commentary
+     about an unreadable line is replaced by the source text with a warning.
      `srt_io._cue_text` drops blank lines from every written cue, because one
      blank line invalidates the whole SRT.
    - Generation uses a dynamic cache with compilation disabled, and
@@ -437,6 +463,33 @@ ______________________________________________________________________
      (`modules/runtime/model_cache.py`), and transparent re-download recovery
      before inference. A corrupt safetensors header
      (`safetensors.SafetensorError`) counts as a corrupt download too.
+
+______________________________________________________________________
+
+## Text Interface
+
+The launchers run `auto_subtitle_tui.py`, a Textual interface ported from
+AI-Hybrid-VHS-Audio-Restorer v1.7.0. See `docs/text_interface.md`.
+
+- It subtitles nothing itself: `auto_subtitle.py` is its child and stays the
+  plain console that scripts call. Keep pipeline logic out of `modules/tui/`.
+- Every way it can fail ends in the plain console, with the unfinished files.
+- The child reports through `ASG_REPORT_FILE` (`runtime/run_status.py`,
+  `run_phases.py`, `run_report.py`); a new pipeline stage enters itself there.
+  It ends itself and the translation worker when the interface is gone
+  (`runtime/parent_watch.py`), and leaves the work directory for a resume.
+- The interface starts no telemetry exporter, and its report never leaves the
+  machine.
+- Dropped paths, in both, go through `media/path_drop.py`. Several inputs each
+  register their own root with `input_binding.set_input_root(*paths)`; the
+  innermost one wins.
+- Settings (F2) change `config.yaml` through `configuration/config_edit.py`
+  only: one value in place, comments kept, judged by the app's own loader
+  (`config.try_settings`) before it is written. `hf_token` is never listed. A
+  new key needs a rule in `config_edit.RULES` and a comment in `config.yaml` for
+  a reader.
+- Its text says states in words, and every action has a key.
+- One file's failure, FFmpeg's included, never ends the batch.
 
 ______________________________________________________________________
 

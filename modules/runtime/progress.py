@@ -4,12 +4,15 @@ import math
 import shutil
 import sys
 
+from . import run_status
+
 
 def print_progress_bar(iteration, total, **progress_options):
     """
     Call in a loop to create terminal progress bar.
     """
     no_newline = progress_options.get("no_newline", False)
+    run_status.note_bar(progress_options.get("prefix", ""), iteration, total)
     final_str, safe_final_str, is_complete = _build_progress_display(
         iteration,
         total,

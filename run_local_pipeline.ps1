@@ -359,11 +359,11 @@ try {
     }
 
     Invoke-Step "Run isort import order check" {
-        Invoke-PoetryCommand @("run", "isort", "--check-only", "--filter-files", "auto_subtitle.py", "modules", "tests")
+        Invoke-PoetryCommand @("run", "isort", "--check-only", "--filter-files", "auto_subtitle.py", "auto_subtitle_tui.py", "modules", "tests")
     }
 
     Invoke-Step "Run Black format check" {
-        Invoke-PoetryCommand @("run", "black", "--check", "auto_subtitle.py", "modules", "tests")
+        Invoke-PoetryCommand @("run", "black", "--check", "auto_subtitle.py", "auto_subtitle_tui.py", "modules", "tests")
     }
 
     Invoke-Step "Run Taplo format check" {
@@ -371,7 +371,7 @@ try {
     }
 
     Invoke-Step "Run Ruff" {
-        Invoke-PoetryCommand @("run", "ruff", "check", "modules", "auto_subtitle.py", "tests")
+        Invoke-PoetryCommand @("run", "ruff", "check", "modules", "auto_subtitle.py", "auto_subtitle_tui.py", "tests")
     }
 
     Invoke-Step "Run Ruff format check" {
@@ -379,11 +379,11 @@ try {
     }
 
     Invoke-Step "Run Flake8" {
-        Invoke-PoetryCommand @("run", "flake8", "modules", "auto_subtitle.py", "tests")
+        Invoke-PoetryCommand @("run", "flake8", "modules", "auto_subtitle.py", "auto_subtitle_tui.py", "tests")
     }
 
     Invoke-Step "Run Pylint" {
-        Invoke-PoetryCommand @("run", "pylint", "modules", "auto_subtitle.py")
+        Invoke-PoetryCommand @("run", "pylint", "modules", "auto_subtitle.py", "auto_subtitle_tui.py")
     }
 
     Invoke-Step "Run Pylint on tests (errors-only)" {
@@ -392,15 +392,15 @@ try {
     }
 
     Invoke-Step "Run mypy" {
-        Invoke-PoetryCommand @("run", "mypy", "auto_subtitle.py", "modules", "tests")
+        Invoke-PoetryCommand @("run", "mypy", "auto_subtitle.py", "auto_subtitle_tui.py", "modules", "tests")
     }
 
     Invoke-Step "Run pyright" {
-        Invoke-PoetryCommand @("run", "pyright", "auto_subtitle.py", "modules", "tests")
+        Invoke-PoetryCommand @("run", "pyright", "auto_subtitle.py", "auto_subtitle_tui.py", "modules", "tests")
     }
 
     Invoke-Step "Run Bandit security scan (high severity/high confidence)" {
-        Invoke-PoetryCommand @("run", "bandit", "-c", "pyproject.toml", "-q", "-r", "auto_subtitle.py", "modules", "-lll", "-iii")
+        Invoke-PoetryCommand @("run", "bandit", "-c", "pyproject.toml", "-q", "-r", "auto_subtitle.py", "auto_subtitle_tui.py", "modules", "-lll", "-iii")
     }
 
     Invoke-Step "Run dependency vulnerability scan (pip-audit)" {
@@ -428,6 +428,7 @@ try {
             "radon",
             "cc",
             "auto_subtitle.py",
+            "auto_subtitle_tui.py",
             "modules",
             "tests",
             "-s",
@@ -463,6 +464,7 @@ try {
             "radon",
             "mi",
             "auto_subtitle.py",
+            "auto_subtitle_tui.py",
             "modules",
             "tests",
             "-s"
@@ -507,6 +509,7 @@ try {
             "radon",
             "hal",
             "auto_subtitle.py",
+            "auto_subtitle_tui.py",
             "modules",
             "tests"
         )
@@ -529,6 +532,7 @@ try {
             "-o",
             "addopts=",
             "--cov=auto_subtitle",
+            "--cov=auto_subtitle_tui",
             "--cov=modules",
             "--cov-branch",
             "--cov-report=xml",
@@ -561,7 +565,32 @@ try {
             "modules/asr/pipeline.py",
             "modules/asr/routing.py",
             "modules/asr/tdt_guard.py",
-            "modules/configuration/asr_settings.py"
+            "modules/configuration/asr_settings.py",
+            "auto_subtitle_tui.py",
+            "modules/configuration/cli.py",
+            "modules/configuration/config_edit.py",
+            "modules/media/path_drop.py",
+            "modules/runtime/console_check.py",
+            "modules/runtime/os_accent.py",
+            "modules/runtime/parent_watch.py",
+            "modules/runtime/run_phases.py",
+            "modules/runtime/run_report.py",
+            "modules/runtime/run_status.py",
+            "modules/tui/app.py",
+            "modules/tui/browse.py",
+            "modules/tui/dialogs.py",
+            "modules/tui/drop_field.py",
+            "modules/tui/file_queue.py",
+            "modules/tui/gate.py",
+            "modules/tui/launch.py",
+            "modules/tui/log_card.py",
+            "modules/tui/run_card.py",
+            "modules/tui/runner.py",
+            "modules/tui/running.py",
+            "modules/tui/settings.py",
+            "modules/tui/shell.py",
+            "modules/tui/theme.py",
+            "modules/tui/wording.py"
         )
 
         foreach ($coverageFile in $coverageFiles) {

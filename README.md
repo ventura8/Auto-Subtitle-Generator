@@ -13,16 +13,18 @@ AMD Ryzen 9000 series), featuring **Automatic Hardware Detection** to maximize
 performance on any system.
 
 > [!NOTE] **Quick Start:** Drag & Drop your video file (or folder) onto the
-> `auto_subtitle.py` script. **Pro Tip:** Just press `Enter` at the prompt to
-> automatically process the `input` folder.
+> launcher (`start.exe`, `start.bat` or `./start`), or open it and drop them in
+> its window. See [the text interface](docs/text_interface.md).
 
 ## **📝 Release Notes**
 
+- v1.5.0: [docs/releases/v1.5.0.md](docs/releases/v1.5.0.md)
+- v1.4.2: [docs/releases/v1.4.2.md](docs/releases/v1.4.2.md)
 - v1.3.1: [docs/releases/v1.3.1.md](docs/releases/v1.3.1.md)
 - v1.3.0: [docs/releases/v1.3.0.md](docs/releases/v1.3.0.md)
 - v1.2.9: [docs/releases/v1.2.9.md](docs/releases/v1.2.9.md)
 - GitHub release body (copy-ready):
-  [docs/releases/v1.3.1_github_description.md](docs/releases/v1.3.1_github_description.md)
+  [docs/releases/v1.5.0_github_description.md](docs/releases/v1.5.0_github_description.md)
 - v1.2.8: [docs/releases/v1.2.8.md](docs/releases/v1.2.8.md)
 - v1.2.7: [docs/releases/v1.2.7.md](docs/releases/v1.2.7.md)
 - v1.2.6: [docs/releases/v1.2.6.md](docs/releases/v1.2.6.md)
@@ -62,13 +64,15 @@ graph TD
 The system automatically selects one of the following profiles based on your
 detected VRAM:
 
-- **ULTRA:** 22 GB+ VRAM; NLLB batch 32 maximum; `float16`; RTX 3090 / 4090 / 5090.
+- **ULTRA:** 22 GB+ VRAM; NLLB batch 32 maximum; `float16`; RTX 3090 / 4090 /
+  5090\.
 
 - **HIGH:** 15 GB+ VRAM; NLLB batch 16 maximum; `float16`; RTX 4080 / 5080.
 
 - **MID:** 10 GB+ VRAM; NLLB batch 8 maximum; `float16`; RTX 3080 / 4070.
 
-- **LOW:** below 10 GB VRAM; NLLB batch 4 maximum; `int8_float16`; RTX 3060 / 2060.
+- **LOW:** below 10 GB VRAM; NLLB batch 4 maximum; `int8_float16`; RTX 3060 /
+  2060\.
 
 - **CPU:** no GPU found; NLLB batch 1; `int8`.
 
@@ -177,6 +181,9 @@ global reach:
 
 ### **7. Real-Time UI**
 
+- **Text Interface:** A full-screen terminal interface with drag and drop, a
+  file browser, the time left, every step of a run, and the settings
+  ([docs/text_interface.md](docs/text_interface.md)).
 - **Dynamic Tech Banner:** Displays real-time hardware statistics (CPU Model,
   Core Count, GPU VRAM) and auto-tuned internal settings at startup.
 - **Live Feedback:** Single-line, glitch-free progress updates for all stages.
@@ -354,11 +361,22 @@ poetry run python -m tests.tools.asr_benchmark \
 
 ### **Method 1: Launcher / Drag and Drop (Recommended)**
 
-Simply run `start.exe` / `./start` or **drag and drop** a video file (or folder)
-directly onto `start.exe` or `auto_subtitle.py`.
+Run `start.exe` / `./start`: a full-screen interface opens in the terminal. Drop
+video files or folders anywhere in its window, then press **F5**. Files dropped
+onto `start.exe` itself start at once.
 
-The script will launch and automatically process the video(s) using settings
-defined in `config.yaml`.
+![The text interface during a run](assets/screenshots/tui_running.png)
+
+![The settings](assets/screenshots/tui_settings.png)
+
+- **F2** opens the settings, **F3** every step of a run, **Ctrl+L** the log,
+  **F1** help.
+- The subtitles are saved beside each video.
+- Where the interface cannot run, the plain console takes over by itself. Pass
+  `--no-tui` (or set `ASG_TUI=0`) to always get it; there **Enter** processes
+  the `input` folder.
+
+See [the text interface](docs/text_interface.md). Both read `config.yaml`:
 
 - By default, it uses an optimized multilingual prompt.
 - You can customize this behavior in `config.yaml`.
@@ -367,7 +385,7 @@ defined in `config.yaml`.
 
 ```bash
 # Using the launcher:
-./start "/path/to/my_video.mkv"
+./start "/path/to/my_video.mkv" "/path/to/a folder"
 
 # Or directly with Python:
 .venv/bin/python auto_subtitle.py "/path/to/my_video.mkv"
@@ -382,6 +400,9 @@ Command-line options:
 - `--prompt "..."`: Custom initial prompt for Whisper.
 - `--cpu`: Force CPU-only inference.
 - `--asr ENGINE`: `whisper`, `canary`, `parakeet`, `auto`; overrides config.
+- `--files-from LIST`: Also take the files named in a text file, one a line.
+- `--no-tui`: Use the plain console instead of the text interface.
+- `--no-pause`: Close the text interface when the run is done.
 - `--version`: Print the version and exit.
 
 The script will produce:

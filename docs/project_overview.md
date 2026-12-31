@@ -15,6 +15,7 @@ automatic hardware detection to maximize performance.
 ```text
 .
 ├── auto_subtitle.py            # Main entry point and orchestrator
+├── auto_subtitle_tui.py        # Entry point of the launchers: the text interface
 ├── config.yaml                 # User configuration
 ├── pyproject.toml              # Poetry project/dependency configuration
 ├── run_local_pipeline.ps1      # Local quality gate (lint + tests + coverage)
@@ -37,6 +38,7 @@ automatic hardware detection to maximize performance.
 │   ├── pipeline/               # Transcription/translation stages
 │   ├── runtime/                # Logging and progress/runtime utilities
 │   ├── subtitles/              # Subtitle IO and timestamp helpers
+│   ├── tui/                    # Text interface (docs/text_interface.md)
 │   ├── models.py               # AI model wrappers + optimizer
 │   ├── safe_io.py              # Symlink-safe sidecar/temp file writes
 │   ├── workdir.py              # Per-video work directory (all temp files)
@@ -59,5 +61,4 @@ automatic hardware detection to maximize performance.
 ## 🚢 Release Artifacts
 
 - Versioned release notes live in `docs/releases/vX.Y.Z.md`.
-- GitHub release body drafts live in
-  `docs/releases/vX.Y.Z-github-release.md`.
+- GitHub release body drafts live in `docs/releases/vX.Y.Z-github-release.md`.

@@ -17,7 +17,7 @@ from modules.configuration import asr_settings, config
 from modules.media import audio_stage, ffmpeg_utils
 from modules.media.input_binding import is_within
 from modules.models import OPTIMIZER, Segment, apply_dynamic_asr_batch, asr_gpu_shortfall, log_vram
-from modules.runtime import telemetry
+from modules.runtime import run_phases, run_status, telemetry
 from modules.runtime.optional_imports import load_optional_torch
 from modules.safe_io import copy_file_into, reject_symlink
 from modules.utils import log
@@ -284,6 +284,7 @@ def _separate_chunk(job, index, total, window):
     staged stems, never the work-directory copies written minutes earlier.
     """
     start, length = window
+    run_status.note_share(run_phases.SEPARATE, index, total)
     stem_path = _chunk_stem_path(job, index)
     if _is_finished_chunk(stem_path, length):
         log(f"  [Sep] Chunk {index + 1}/{total}: resuming finished stem.")
@@ -404,6 +405,7 @@ def _print_transcription_progress(current_end, total_dur, speed, eta):
 def _prepare_audio(video_path, model_mgr, stage):
     """Return ``(work-directory audio, staged copy)``: the isolated vocals, or the extracted audio."""
     if config.USE_VOCAL_SEPARATION:
+        run_status.enter(run_phases.SEPARATE)
         vocals = _detect_and_separate_vocals(video_path, model_mgr, stage)
         model_mgr.offload_separator()
         if vocals is not None:
@@ -530,6 +532,7 @@ def _transcribe_staged(video_path, model_mgr, stage, forced):
     """Prepare the audio in ``stage`` and run the selected engine on the staged copy."""
     audio = _prepare_audio(video_path, model_mgr, stage)
     transcribe_path = audio[0]
+    run_status.enter(run_phases.TRANSCRIBE)
     log(f"  [Task 1/4] Transcribing '{os.path.basename(transcribe_path)}'...")
     try:
         segments, detected_lang = _run_selected_engine(video_path, audio, model_mgr, forced)

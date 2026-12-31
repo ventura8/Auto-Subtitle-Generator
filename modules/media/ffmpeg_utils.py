@@ -161,6 +161,8 @@ def extract_clean_audio(video_path):
             total_dur = get_audio_duration(video_path)
             run_ffmpeg_progress(cmd, "  [Sample] Extracting Audio", total_dur, pass_fds=(*pass_fds, *output_fds))
             _validate_clean_audio_file(written)
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(f"FFmpeg could not read its sound (exit status {e.returncode}); is the file damaged, or silent?") from e
     except (OSError, RuntimeError) as e:
         log(f"Audio extraction failed: {e}", "ERROR")
         raise

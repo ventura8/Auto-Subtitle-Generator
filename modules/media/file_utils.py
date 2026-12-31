@@ -12,6 +12,7 @@ import stat
 from ..configuration import config
 from ..runtime.logging_utils import log
 from .input_binding import is_link, is_within
+from .path_drop import paths_in
 
 
 def collect_video_files(path):
@@ -22,6 +23,17 @@ def collect_video_files(path):
 def resolve_input_path(input_path):
     """Public wrapper for resolving user-provided input paths."""
     return _resolve_input_path(input_path)
+
+
+def is_video_file(file_name):
+    """Return True for a supported video that this app has not written itself."""
+    return _is_supported_video_file(file_name, _get_supported_video_extensions())
+
+
+def prompt_input_paths():
+    """Ask for the input; several files may be dropped at once. Nothing typed means the ``input`` folder."""
+    print(">> Please Drag & Drop a video file here and press Enter:")
+    return [str(path) for path in paths_in(input(">>Path: "))] or ["input"]
 
 
 def _collect_video_files(path):
@@ -48,13 +60,9 @@ def _collect_video_files(path):
 
 def _resolve_input_path(input_path):
     """Resolve the input path from CLI args or prompt."""
-    path = input_path
-    if not path:
-        print(">> Please Drag & Drop a video file here and press Enter:")
-        path = _normalize_input_path(input(">>Path: "))
-    else:
-        path = _normalize_input_path(path)
-    return path or "input"
+    if not input_path:
+        return prompt_input_paths()[0]
+    return _normalize_input_path(input_path) or "input"
 
 
 def _normalize_input_path(path):

@@ -14,7 +14,8 @@ from typing import Any
 from ..configuration import config
 from ..configuration.version import __version__
 from ..media.hardware_utils import get_cpu_name
-from . import telemetry
+from . import run_status, telemetry
+from .parent_watch import EXIT_PARENT_GONE
 
 # Track active subprocesses for cleanup
 active_subprocesses: list[subprocess.Popen[Any]] = []
@@ -106,9 +107,15 @@ def unregister_subprocess(proc):
         active_subprocesses.remove(proc)
 
 
+def _say(text):
+    """Print where someone may read it; an output that is gone must not keep a cleanup from its work."""
+    with contextlib.suppress(OSError, ValueError):
+        print(text)
+
+
 def _cleanup_subprocess(proc):
     """Terminate subprocess and escalate to kill on timeout."""
-    print(f"  [Cleanup] Killing subprocess PID: {proc.pid}")
+    _say(f"  [Cleanup] Killing subprocess PID: {proc.pid}")
     proc.terminate()
     try:
         proc.wait(timeout=5)
@@ -127,7 +134,7 @@ def _cleanup_active_subprocesses():
             try:
                 _cleanup_subprocess(proc)
             except OSError as e:
-                print(f"  [Cleanup] Error killing process: {e}")
+                _say(f"  [Cleanup] Error killing process: {e}")
 
 
 def handle_shutdown(_signum, _frame):
@@ -137,6 +144,13 @@ def handle_shutdown(_signum, _frame):
     _cleanup_active_subprocesses()
 
     sys.exit(1)
+
+
+def stop_for_lost_parent():
+    """Ends this process from the watchdog thread: the one that started it is gone, and maybe its output with it."""
+    _say("\n[!] The program that started this one is gone. Stopping...")
+    _cleanup_active_subprocesses()
+    os._exit(EXIT_PARENT_GONE)
 
 
 def _reconfigure_streams_utf8():
@@ -202,6 +216,7 @@ def setup_signal_handlers():
 def log(message, level="INFO", to_console=True):
     """Logs a message to both console and log file."""
     telemetry.report_log(level)
+    run_status.note_log(level, message)
     timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
 
     entry = f"[{timestamp}] [{level}] {message}"

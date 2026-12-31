@@ -117,7 +117,7 @@ func main() {
 		}
 	}
 
-	mainScript := filepath.Join(baseDir, "auto_subtitle.py")
+	mainScript := filepath.Join(baseDir, "auto_subtitle_tui.py")
 	if !fileExists(mainScript) {
 		fmt.Fprintf(os.Stderr, "Error: Main script not found at %s\n", mainScript)
 		os.Exit(1)

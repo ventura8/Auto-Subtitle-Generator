@@ -12,7 +12,8 @@ from modules import utils, workdir
 from modules.configuration import config
 from modules.held_dir import HeldDirectory
 from modules.models import OPTIMIZER, ModelManager, apply_dynamic_translation_batch
-from modules.runtime import telemetry
+from modules.runtime import parent_watch, telemetry
+from modules.runtime.logging_utils import stop_for_lost_parent
 from modules.runtime.optional_imports import load_optional_torch
 from modules.safe_io import atomic_text_writer
 from modules.utils import log
@@ -677,6 +678,7 @@ def main():
     try:
         utils.init_console()
         utils.setup_signal_handlers()
+        parent_watch.start_watchdog(stop_for_lost_parent)
 
         # Mode 1: Batch Mode. The manifest arrives on stdin, an inherited
         # descriptor the parent writes to, so no path is taken from argv.
